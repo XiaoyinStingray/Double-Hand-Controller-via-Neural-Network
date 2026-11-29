@@ -176,6 +176,7 @@ def main():
     p.add_argument("--point-side", choices=["left", "right"], default="right")
     p.add_argument("--click-enter", type=float, default=0.22)
     p.add_argument("--click-exit", type=float, default=0.32)
+    p.add_argument("--click-sep", type=float, default=0.04)
     p.add_argument("--drag-move", type=float, default=12.0)
     p.add_argument("--drag-gain", type=float, default=2.0)
     p.add_argument("--raw-pinch-enter", type=float, default=0.22)
@@ -289,7 +290,7 @@ def main():
     if args.mouse and args.two_hand_mouse:
         from src.control.two_hand_mouse import TwoHandMouse
         two = TwoHandMouse(mouse, enter=args.click_enter, exit=args.click_exit,
-                           drag_move_px=args.drag_move)
+                           sep=args.click_sep, drag_move_px=args.drag_move)
         print(f"two-hand mouse: point {args.point_side} | "
               f"pinch=left click, thumb-middle=right click")
     elif args.two_hand_mouse:
@@ -314,6 +315,8 @@ def main():
     mouse_state = "RUNNING"
     demo = None
     mode = "DEMO" if (args.game and not args.mouse) else "MOUSE"
+    two_point_id = None
+    two_locked = False
     need_hands = 2 if args.demo == "hockey" else 1
     demo_active = True
     demo_lost_since = None
@@ -448,6 +451,8 @@ def main():
             th_point = None
             th_click = None
             th_stable = "NONE"
+            th_point_side = "?"
+            th_click_side = "?"
 
             # single-hand mouse <-> two-hand demo
             if args.game:
@@ -484,6 +489,8 @@ def main():
                             mouse_state = "RUNNING"
                         if two is not None:
                             two.reset()
+                        two_point_id = None
+                        two_locked = False
 
             if mode == "DEMO":
                 if need_reset:
@@ -521,17 +528,28 @@ def main():
                     demo.set_inputs({}, now)
                     last_now = None
             elif mouse is not None and two is not None:
-                point_tid = None
-                click_tid = None
-                for tid, side in sides.items():
-                    if side.lower() == args.point_side:
-                        point_tid = tid
-                    else:
-                        click_tid = tid
+                if two_point_id not in sides:
+                    two_point_id = None
+                    two_locked = False
+                if not two_locked:
+                    cands = [tid for tid, g in geoms.items() if g == "POINT"]
+                    if len(cands) == 1:
+                        two_point_id = cands[0]
+                        two_locked = True
+                    elif two_point_id is None:
+                        two_point_id = next(
+                            (tid for tid, s in sides.items()
+                             if s.lower() == args.point_side), None)
+                        if two_point_id is None and sides:
+                            two_point_id = next(iter(sides))
+                point_tid = two_point_id
+                click_tid = next((tid for tid in sides if tid != point_tid), None)
                 th_point = feats.get(point_tid) if point_tid is not None else None
                 th_click = feats.get(click_tid) if click_tid is not None else None
                 th_stable = (geoms.get(point_tid, "NONE")
                              if point_tid is not None else "NONE")
+                th_point_side = sides.get(point_tid, "?")
+                th_click_side = sides.get(click_tid, "?")
                 if th_point is None:
                     mouse.on_hand_lost()
                     two.reset()
@@ -637,9 +655,12 @@ def main():
                                 (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (0, 255, 255), 2)
                     extra = f"geom {geom}"
                     if two is not None:
-                        extra = f"2H point {args.point_side} | {two.status()}"
+                        extra = (f"2H P:{th_point_side} C:{th_click_side} "
+                                 f"{th_stable} | {two.status()}")
                         if th_point is None:
                             extra += " | SHOW POINT HAND"
+                        elif th_stable != "POINT":
+                            extra += " | extend index"
                         if th_click is None:
                             extra += " | SHOW CLICK HAND"
                         if mouse.cursor is not None:
@@ -666,7 +687,7 @@ def main():
                                     (220, 220, 220), 1)
                     if two is not None:
                         hint = ("two-hand: index pinch left | middle pinch right | "
-                                "hold + move = drag | q quit")
+                                "hold + move = drag | x swap | q quit")
                     else:
                         hint = "Esc/q quit | p pause | r resume"
                         if args.game:
@@ -697,10 +718,18 @@ def main():
                         mouse_state = "RUNNING"
                     if two is not None:
                         two.reset()
+                    two_point_id = None
+                    two_locked = False
                 if mouse is not None and key == ord("p"):
                     mouse.pause()
                     mouse_state = "PAUSED"
                     if two is not None:
+                        two.reset()
+                if two is not None and key == ord("x"):
+                    others = [tid for tid in sides if tid != two_point_id]
+                    if others:
+                        two_point_id = others[0]
+                        two_locked = True
                         two.reset()
                 if args.game and mode == "DEMO" and key == ord("r"):
                     demo.reset(now)

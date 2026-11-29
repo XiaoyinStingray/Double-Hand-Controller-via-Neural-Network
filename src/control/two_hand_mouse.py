@@ -64,14 +64,16 @@ class TwoHandMouse:
         if self.left_down:
             left_now = left_p < self.exit
         else:
-            left_now = left_p < self.enter and mid_p > left_p + self.sep
+            left_now = (left_p < self.enter
+                        and (mid_p > left_p + self.sep or left_p < 0.16))
 
         right_now = False
         if not left_now and not self.left_down:
             if self.right_down:
                 right_now = mid_p < self.exit
             else:
-                right_now = mid_p < self.enter and left_p > mid_p + self.sep
+                right_now = (mid_p < self.enter
+                             and (left_p > mid_p + self.sep or mid_p < 0.16))
 
         # left: tap = click, hold + move pointing hand = drag
         if left_now and not self.left_down:
