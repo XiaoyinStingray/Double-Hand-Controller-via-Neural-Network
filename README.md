@@ -74,6 +74,14 @@ python scripts/build_pose_dataset.py
 
 `ffmpeg` 建议放在 `tools/ffmpeg/`（已忽略），或在 `PATH` 中。
 
+自采（本机摄像头，写入 `data/self/`，不入库；S1 训练 / S2 验证 / S3 封存）：
+
+```bash
+python scripts/record_self.py --session S1
+```
+
+多显示器用 `--list-monitors` 选屏，再加 `--monitor N`。
+
 ## 运行
 
 规则鼠标（先 dry-run，确认手势后再实际控制）：
