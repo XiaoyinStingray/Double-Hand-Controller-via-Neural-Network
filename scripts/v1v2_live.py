@@ -272,8 +272,12 @@ def main():
             except Exception as exc:
                 raise SystemExit(f"cannot load calibration: {exc}")
             cal = json.loads(args.calibration.read_text(encoding="utf-8"))
+            if cal.get("monitor"):
+                mouse.set_screen_rect(cal["monitor"])
             print(f"calibration {args.calibration} | "
-                  f"reproj {cal.get('reproj_mean_px', 0.0):.1f}px")
+                  f"reproj {cal.get('reproj_mean_px', 0.0):.1f}px | "
+                  f"screen {mouse.screen_w}x{mouse.screen_h} "
+                  f"at ({mouse.screen_left}, {mouse.screen_top})")
 
     rules = {}
     stabs = {}

@@ -15,6 +15,7 @@ Keys: Esc / q quit, r resume, p pause.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import sys
@@ -402,7 +403,12 @@ def main() -> None:
             mapper = HomographyMapper.from_file(args.calibration)
         except Exception as exc:
             raise SystemExit(f"cannot load calibration: {exc}")
-        print(f"calibration {args.calibration}")
+        cal = json.loads(Path(args.calibration).read_text(encoding="utf-8"))
+        if cal.get("monitor"):
+            controller.set_screen_rect(cal["monitor"])
+        print(f"calibration {args.calibration} | screen "
+              f"{controller.screen_w}x{controller.screen_h} at "
+              f"({controller.screen_left}, {controller.screen_top})")
     state = "RUNNING"
 
     print(f"camera {args.camera} | backend {cap.getBackendName()} | "

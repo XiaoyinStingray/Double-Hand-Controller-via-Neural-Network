@@ -26,21 +26,32 @@ from ultralytics import YOLO
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from src.control.mouse import set_dpi_awareness  # noqa: E402
+from src.control.screen import print_monitors, select_monitor  # noqa: E402
 
 FRACTIONS = [(0.50, 0.50), (0.10, 0.10), (0.90, 0.10),
              (0.10, 0.90), (0.90, 0.90)]
 
 
-def screen_size():
-    set_dpi_awareness()
-    if os.name == "nt":
-        try:
-            user32 = ctypes.windll.user32
-            return int(user32.GetSystemMetrics(0)), int(user32.GetSystemMetrics(1))
-        except Exception:
-            pass
-    return 1920, 1080
+def place_borderless(name, left, top, width, height):
+    """Put the OpenCV window exactly on one monitor, without a title bar."""
+    if os.name != "nt":
+        return False
+    user32 = ctypes.windll.user32
+    hwnd = user32.FindWindowW(None, name)
+    if not hwnd:
+        return False
+    GWL_STYLE = -16
+    WS_POPUP = 0x80000000
+    WS_VISIBLE = 0x10000000
+    SWP_FRAMECHANGED = 0x0020
+    SWP_SHOWWINDOW = 0x0040
+    HWND_TOPMOST = -1
+    user32.SetWindowLongW(hwnd, GWL_STYLE, WS_POPUP | WS_VISIBLE)
+    user32.SetWindowPos(hwnd, HWND_TOPMOST, int(left), int(top),
+                        int(width), int(height),
+                        SWP_FRAMECHANGED | SWP_SHOWWINDOW)
+    user32.SetForegroundWindow(hwnd)
+    return True
 
 
 def detect_tip(model, frame, conf, min_kpt_conf, device):
@@ -140,14 +151,24 @@ def main():
     p.add_argument("--device", default="0")
     p.add_argument("--capture", type=float, default=0.8,
                    help="seconds to average after pressing SPACE")
+    p.add_argument("--monitor", default="auto",
+                   help="auto | primary | monitor index (see --list-monitors)")
+    p.add_argument("--list-monitors", action="store_true")
     p.add_argument("--no-flip", action="store_true")
     args = p.parse_args()
 
+    if args.list_monitors:
+        print_monitors()
+        return 0
     if not args.model.exists():
         raise SystemExit(f"model not found: {args.model}")
 
-    screen_w, screen_h = screen_size()
-    print(f"screen {screen_w}x{screen_h}")
+    mon = select_monitor(args.monitor)
+    screen_w, screen_h = mon["width"], mon["height"]
+    print(f"monitor {mon['width']}x{mon['height']} at "
+          f"({mon['left']}, {mon['top']})"
+          f"{' primary' if mon['primary'] else ''}"
+          f" | use --list-monitors / --monitor N to change")
     cap = cv2.VideoCapture(args.camera)
     if not cap.isOpened():
         raise SystemExit(f"cannot open camera {args.camera}")
@@ -156,10 +177,15 @@ def main():
     cap.set(cv2.CAP_PROP_FPS, 30)
 
     model = YOLO(str(args.model))
-    cv2.namedWindow("calibrate", cv2.WINDOW_NORMAL)
-    cv2.moveWindow("calibrate", 0, 0)
-    cv2.setWindowProperty("calibrate", cv2.WND_PROP_FULLSCREEN,
-                          cv2.WINDOW_FULLSCREEN)
+    cv2.namedWindow("calibrate", cv2.WINDOW_NORMAL | cv2.WINDOW_GUI_NORMAL)
+    cv2.imshow("calibrate", np.zeros((screen_h, screen_w, 3), np.uint8))
+    cv2.waitKey(1)
+    if not place_borderless("calibrate", mon["left"], mon["top"],
+                            screen_w, screen_h):
+        print("WARNING: could not place borderless window; using fullscreen")
+        cv2.moveWindow("calibrate", mon["left"], mon["top"])
+        cv2.setWindowProperty("calibrate", cv2.WND_PROP_FULLSCREEN,
+                              cv2.WINDOW_FULLSCREEN)
 
     cam_pts, scr_pts = [], []
     frame_size = None
@@ -288,6 +314,8 @@ def main():
         "created": time.strftime("%Y-%m-%d %H:%M:%S"),
         "frame": [int(frame_size[0]), int(frame_size[1])],
         "screen": [int(screen_w), int(screen_h)],
+        "monitor": [int(mon["left"]), int(mon["top"]),
+                    int(screen_w), int(screen_h)],
         "camera": cam_pts,
         "screen_pts": scr_pts,
         "H": H.tolist(),

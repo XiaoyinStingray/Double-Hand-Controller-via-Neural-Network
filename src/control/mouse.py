@@ -53,7 +53,8 @@ class MouseController:
                  raw_pinch_enter: float = 0.22,
                  raw_pinch_exit: float = 0.30,
                  drag_move_px: float = 12.0,
-                 drag_gain: float = 2.0):
+                 drag_gain: float = 2.0,
+                 screen_rect=None):
         self.dry_run = dry_run
         self.click_cooldown_s = click_cooldown_s
         self.click_min_hold_s = click_min_hold_s
@@ -73,18 +74,24 @@ class MouseController:
         self.drag_gain = drag_gain
 
         set_dpi_awareness()
-        if _pyautogui is not None:
-            try:
-                _pyautogui.FAILSAFE = True
-                _pyautogui.PAUSE = 0
-            except Exception:
-                pass
+        self.screen_left = 0
+        self.screen_top = 0
+        if screen_rect is not None:
+            self.screen_left, self.screen_top, self.screen_w, self.screen_h = [
+                int(v) for v in screen_rect]
+        elif _pyautogui is not None:
             try:
                 self.screen_w, self.screen_h = _pyautogui.size()
             except Exception:
                 self.screen_w, self.screen_h = 2560, 1440
         else:
             self.screen_w, self.screen_h = 2560, 1440
+        if _pyautogui is not None:
+            try:
+                _pyautogui.FAILSAFE = True
+                _pyautogui.PAUSE = 0
+            except Exception:
+                pass
         if not dry_run and _pyautogui is None:
             raise RuntimeError("pyautogui unavailable; use --dry-run")
 
@@ -120,7 +127,8 @@ class MouseController:
 
     def _move(self, x: float, y: float) -> None:
         if not self.dry_run and _pyautogui is not None:
-            _pyautogui.moveTo(int(round(x)), int(round(y)), duration=0)
+            _pyautogui.moveTo(int(round(x + self.screen_left)),
+                              int(round(y + self.screen_top)), duration=0)
 
     def _click(self) -> None:
         if self.dry_run:
@@ -147,6 +155,13 @@ class MouseController:
             _pyautogui.scroll(ticks)
 
     # ---------------- state changes ----------------
+    def set_screen_rect(self, rect) -> None:
+        self.screen_left, self.screen_top, self.screen_w, self.screen_h = [
+            int(v) for v in rect]
+        self.cursor = None
+        self.last_sent = None
+        self.filter.reset()
+
     def _reset_scroll(self) -> None:
         self.scroll_anchor_y = None
         self.scroll_accum = 0.0

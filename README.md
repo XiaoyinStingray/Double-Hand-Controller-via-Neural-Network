@@ -108,9 +108,18 @@ python scripts/v1v2_live.py --mouse --dry-run --calibration configs/calibration.
 
 全屏显示**镜像相机预览 + 5 个目标点**。用食指指向绿色点，确认画面里的
 `FINGERTIP` 标记跟随你的手指，按 **空格** 采集（保持约 0.8 s，进度条走完）。
-节奏完全由你控制；`r` 重做当前点，`Esc/q` 取消。脚本拟合摄像头→屏幕的单应矩阵，
-保存到 `configs/calibration.json`（本机文件，已忽略）。重投影误差建议 < 80 px，
-否则重标。换摄像头、分辨率或显示缩放后需要重新校准。
+节奏完全由你控制；`r` 重做当前点，`Esc/q` 取消。
+
+多显示器：
+
+```bash
+python scripts/calibrate.py --list-monitors
+python scripts/calibrate.py --monitor 1   # 按上面列表的编号
+```
+
+默认 `--monitor auto` 选**当前鼠标所在的显示器**；窗口会无边框地放到该屏。
+校准文件会记录显示器位置和尺寸，之后 `--calibration` 的鼠标会直接控制这块屏，
+不需要再传显示器参数。重投影误差建议 < 80 px，否则重标。换摄像头、分辨率或显示缩放后需要重新校准。
 
 离线跑视频（不接摄像头）：
 
