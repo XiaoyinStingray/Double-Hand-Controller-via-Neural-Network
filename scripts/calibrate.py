@@ -1,12 +1,11 @@
 """Five-point screen calibration for the hand mouse.
 
-Point at each dot with your index finger and hold still. The script collects
-the index-fingertip positions from the V1 pose model and fits a homography
-(camera pixels -> screen pixels), saved as JSON for the live mouse.
+The screen shows a mirrored camera preview plus one target dot. Point at the
+dot, check that your fingertip is tracked, and press SPACE to capture. There is
+no timer: you can take as long as you need to position your hand.
 
 Usage:
     python scripts/calibrate.py
-    python scripts/calibrate.py --out configs/calibration.json
     python scripts/v1v2_live.py --mouse --calibration configs/calibration.json
 """
 
@@ -29,7 +28,6 @@ sys.path.insert(0, str(ROOT))
 
 from src.control.mouse import set_dpi_awareness  # noqa: E402
 
-# center first so the user sees how the feedback works
 FRACTIONS = [(0.50, 0.50), (0.10, 0.10), (0.90, 0.10),
              (0.10, 0.90), (0.90, 0.90)]
 
@@ -47,11 +45,9 @@ def screen_size():
 
 def detect_tip(model, frame, conf, min_kpt_conf, device):
     res = model.predict(frame, imgsz=640, conf=conf, device=device, verbose=False)[0]
-    if res.boxes is None or len(res.boxes) == 0:
+    if res.boxes is None or len(res.boxes) == 0 or res.keypoints is None:
         return None
     idx = int(res.boxes.conf.argmax())
-    if res.keypoints is None:
-        return None
     kpts = res.keypoints.xy[idx].cpu().numpy()
     kconfs = getattr(res.keypoints, "conf", None)
     if kconfs is not None:
@@ -64,42 +60,71 @@ def detect_tip(model, frame, conf, min_kpt_conf, device):
     return np.asarray(tip, dtype=np.float64)
 
 
-def draw_canvas(w, h, target, idx, progress, hand_ok, phase):
-    canvas = np.zeros((h, w, 3), dtype=np.uint8)
-    color = (0, 220, 120) if hand_ok else (60, 60, 60)
-    cv2.circle(canvas, target, 14, color, -1, cv2.LINE_AA)
-    cv2.circle(canvas, target, 30, color, 2, cv2.LINE_AA)
-    cv2.line(canvas, (target[0] - 46, target[1]), (target[0] - 20, target[1]),
-             color, 1, cv2.LINE_AA)
-    cv2.line(canvas, (target[0] + 20, target[1]), (target[0] + 46, target[1]),
-             color, 1, cv2.LINE_AA)
-    cv2.line(canvas, (target[0], target[1] - 46), (target[0], target[1] - 20),
-             color, 1, cv2.LINE_AA)
-    cv2.line(canvas, (target[0], target[1] + 20), (target[0], target[1] + 46),
-             color, 1, cv2.LINE_AA)
+def compose(screen_w, screen_h, frame, tip, target, idx, phase, progress, note):
+    canvas = np.zeros((screen_h, screen_w, 3), dtype=np.uint8)
+    fh, fw = frame.shape[:2]
+    scale = min(screen_w / fw, screen_h / fh)
+    nw, nh = int(fw * scale), int(fh * scale)
+    ox, oy = (screen_w - nw) // 2, (screen_h - nh) // 2
+    small = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_LINEAR)
+    canvas[oy:oy + nh, ox:ox + nw] = (small * 0.55).astype(np.uint8)
 
-    title = f"CALIBRATION {idx + 1}/5"
-    cv2.putText(canvas, title, (w // 2 - 150, 70),
+    if tip is not None:
+        px = int(ox + tip[0] * scale)
+        py = int(oy + tip[1] * scale)
+        cv2.drawMarker(canvas, (px, py), (0, 200, 255),
+                       cv2.MARKER_CROSS, 26, 2, cv2.LINE_AA)
+        cv2.circle(canvas, (px, py), 9, (0, 200, 255), 2, cv2.LINE_AA)
+        cv2.putText(canvas, "FINGERTIP", (px + 14, py - 12),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 200, 255), 1)
+
+    if phase != "intro":
+        cv2.circle(canvas, target, 26, (0, 0, 0), -1)
+        cv2.circle(canvas, target, 12, (0, 220, 120), -1, cv2.LINE_AA)
+        cv2.circle(canvas, target, 34, (0, 220, 120), 2, cv2.LINE_AA)
+        cv2.line(canvas, (target[0] - 52, target[1]), (target[0] - 24, target[1]),
+                 (0, 220, 120), 1, cv2.LINE_AA)
+        cv2.line(canvas, (target[0] + 24, target[1]), (target[0] + 52, target[1]),
+                 (0, 220, 120), 1, cv2.LINE_AA)
+        cv2.line(canvas, (target[0], target[1] - 52), (target[0], target[1] - 24),
+                 (0, 220, 120), 1, cv2.LINE_AA)
+        cv2.line(canvas, (target[0], target[1] + 24), (target[0], target[1] + 52),
+                 (0, 220, 120), 1, cv2.LINE_AA)
+
+    title = "CALIBRATION" if idx is None else f"CALIBRATION {idx + 1}/5"
+    cv2.putText(canvas, title, (screen_w // 2 - 190, 72),
                 cv2.FONT_HERSHEY_SIMPLEX, 1.0, (240, 240, 240), 2, cv2.LINE_AA)
-    sub = ("point at the dot with your index finger"
-           if phase != "collect" else "hold still...")
-    cv2.putText(canvas, sub, (w // 2 - 260, 112),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.65, (190, 190, 190), 1, cv2.LINE_AA)
-    status = "HAND OK" if hand_ok else "SHOW HAND"
-    cv2.putText(canvas, status, (w // 2 - 65, h - 90),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7,
-                (0, 220, 120) if hand_ok else (80, 80, 220), 2, cv2.LINE_AA)
+    sub = ("point at the green dot  |  SPACE to capture"
+           if phase == "aim" else "hold still...")
+    if phase == "intro":
+        sub = "point at each dot with your index finger"
+    cv2.putText(canvas, sub, (screen_w // 2 - 310, 118),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (200, 200, 200), 1, cv2.LINE_AA)
 
-    bar_w, bar_h = 520, 18
-    x0 = (w - bar_w) // 2
-    y0 = h - 60
+    status = "TRACKING" if tip is not None else "SHOW HAND"
+    cv2.putText(canvas, status, (screen_w // 2 - 62, screen_h - 118),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7,
+                (0, 220, 120) if tip is not None else (80, 80, 220),
+                2, cv2.LINE_AA)
+    if note:
+        cv2.putText(canvas, note, (screen_w // 2 - 220, 132),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 200, 255), 1)
+
+    bar_w, bar_h = 560, 18
+    x0 = (screen_w - bar_w) // 2
+    y0 = screen_h - 86
     cv2.rectangle(canvas, (x0, y0), (x0 + bar_w, y0 + bar_h), (60, 60, 60), 1)
     fill = int(bar_w * max(0.0, min(1.0, progress)))
     if fill > 0:
         cv2.rectangle(canvas, (x0, y0), (x0 + fill, y0 + bar_h),
                       (0, 200, 255), -1)
-    cv2.putText(canvas, "Esc/q: cancel", (20, h - 20),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.5, (130, 130, 130), 1)
+
+    if phase == "intro":
+        help_text = "SPACE start   |   Esc/q cancel"
+    else:
+        help_text = "SPACE capture   |   R redo point   |   Esc/q cancel"
+    cv2.putText(canvas, help_text, (20, screen_h - 22),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (150, 150, 150), 1)
     return canvas
 
 
@@ -113,8 +138,8 @@ def main():
     p.add_argument("--conf", type=float, default=0.35)
     p.add_argument("--min-kpt-conf", type=float, default=0.30)
     p.add_argument("--device", default="0")
-    p.add_argument("--settle", type=float, default=0.45)
-    p.add_argument("--dwell", type=float, default=1.0)
+    p.add_argument("--capture", type=float, default=0.8,
+                   help="seconds to average after pressing SPACE")
     p.add_argument("--no-flip", action="store_true")
     args = p.parse_args()
 
@@ -138,58 +163,107 @@ def main():
 
     cam_pts, scr_pts = [], []
     frame_size = None
+    space_until = 0.0
+    note = ""
+    note_t = 0.0
+    started = False
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok:
+                raise SystemExit("camera read failed")
+            if not args.no_flip:
+                frame = cv2.flip(frame, 1)
+            if frame_size is None:
+                frame_size = (frame.shape[1], frame.shape[0])
+            now = time.perf_counter()
+            tip = detect_tip(model, frame, args.conf, args.min_kpt_conf,
+                             args.device)
+            if now - note_t > 2.0:
+                note = ""
+            target = (screen_w // 2, screen_h // 2)
+            canvas = compose(screen_w, screen_h, frame, tip, target, None,
+                             "intro", 0.0, note)
+            cv2.imshow("calibrate", canvas)
+            key = cv2.waitKey(1) & 0xFF
+            if key in (27, ord("q")):
+                raise SystemExit("calibration cancelled")
+            if key in (32, 13) and now >= space_until:
+                if tip is None:
+                    note = "hand not detected - show your hand first"
+                    note_t = now
+                    space_until = now + 0.4
+                    continue
+                started = True
+                space_until = now + 0.4
+                break
+    finally:
+        pass
+
+    if not started:
+        cap.release()
+        cv2.destroyAllWindows()
+        raise SystemExit("calibration cancelled")
+
     try:
         for idx, (fx, fy) in enumerate(FRACTIONS):
             target = (int(fx * (screen_w - 1)), int(fy * (screen_h - 1)))
+            phase = "aim"
             samples = []
-            settle_start = None
-            phase = "wait"
-            hand_ok = False
+            capture_start = 0.0
             while True:
                 ok, frame = cap.read()
                 if not ok:
                     raise SystemExit("camera read failed")
                 if not args.no_flip:
                     frame = cv2.flip(frame, 1)
-                if frame_size is None:
-                    frame_size = (frame.shape[1], frame.shape[0])
                 now = time.perf_counter()
                 tip = detect_tip(model, frame, args.conf, args.min_kpt_conf,
                                  args.device)
+                if now - note_t > 2.0:
+                    note = ""
 
-                if tip is None:
-                    hand_ok = False
-                    samples = []
-                    settle_start = None
-                    phase = "wait"
-                else:
-                    hand_ok = True
-                    if phase == "wait":
-                        settle_start = now
-                        phase = "settle"
-                    if phase == "settle" and now - settle_start >= args.settle:
-                        phase = "collect"
+                if phase == "capture":
+                    if tip is None:
+                        phase = "aim"
                         samples = []
-                    if phase == "collect":
+                        note = "hand lost - retry this point"
+                        note_t = now
+                    else:
                         samples.append(tip)
+                        if now - capture_start >= args.capture:
+                            pts = np.asarray(samples, dtype=np.float64)
+                            med = np.median(pts, axis=0)
+                            cam_pts.append(med.tolist())
+                            scr_pts.append([float(target[0]), float(target[1])])
+                            print(f"point {idx + 1}: camera "
+                                  f"({med[0]:.1f}, {med[1]:.1f}) "
+                                  f"screen {target}")
+                            break
 
                 progress = 0.0
-                if phase == "collect":
-                    progress = len(samples) / max(1, args.dwell * 30.0)
-                canvas = draw_canvas(screen_w, screen_h, target, idx,
-                                     progress, hand_ok, phase)
+                if phase == "capture":
+                    progress = (now - capture_start) / max(args.capture, 1e-3)
+                canvas = compose(screen_w, screen_h, frame, tip, target, idx,
+                                 phase, progress, note)
                 cv2.imshow("calibrate", canvas)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (27, ord("q")):
                     raise SystemExit("calibration cancelled")
-                if phase == "collect" and len(samples) >= max(8, int(args.dwell * 30)):
-                    pts = np.asarray(samples, dtype=np.float64)
-                    med = np.median(pts, axis=0)
-                    cam_pts.append(med.tolist())
-                    scr_pts.append([float(target[0]), float(target[1])])
-                    print(f"point {idx + 1}: camera ({med[0]:.1f}, {med[1]:.1f}) "
-                          f"screen {target}")
-                    break
+                if key == ord("r"):
+                    phase = "aim"
+                    samples = []
+                    note = "point reset"
+                    note_t = now
+                if key in (32, 13) and now >= space_until:
+                    if tip is None:
+                        note = "hand not detected - show your hand"
+                        note_t = now
+                    else:
+                        phase = "capture"
+                        capture_start = now
+                        samples = []
+                    space_until = now + 0.35
     finally:
         cap.release()
         cv2.destroyAllWindows()

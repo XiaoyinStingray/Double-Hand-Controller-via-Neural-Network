@@ -106,7 +106,9 @@ python scripts/calibrate.py
 python scripts/v1v2_live.py --mouse --dry-run --calibration configs/calibration.json
 ```
 
-全屏显示 5 个点，用食指依次指向并保持约 1 s；脚本拟合摄像头→屏幕的单应矩阵，
+全屏显示**镜像相机预览 + 5 个目标点**。用食指指向绿色点，确认画面里的
+`FINGERTIP` 标记跟随你的手指，按 **空格** 采集（保持约 0.8 s，进度条走完）。
+节奏完全由你控制；`r` 重做当前点，`Esc/q` 取消。脚本拟合摄像头→屏幕的单应矩阵，
 保存到 `configs/calibration.json`（本机文件，已忽略）。重投影误差建议 < 80 px，
 否则重标。换摄像头、分辨率或显示缩放后需要重新校准。
 
