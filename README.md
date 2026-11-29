@@ -4,7 +4,7 @@
 
 用摄像头实时检测手部、识别手势，单手控制鼠标，双手控制小游戏：
 空气曲棍球、3D 操控台和切水果。目前完成 V0 规则鼠标、V1 手部检测/关键点、
-V2 手势分类、V1+V2 实时管线；5 点校准、自采数据微调和最终部署还在做。
+V2 手势分类、V1+V2 实时管线；自采数据微调和最终部署还在做。
 
 ## 目标管线
 
@@ -21,6 +21,7 @@ V2 手势分类、V1+V2 实时管线；5 点校准、自采数据微调和最终
 | --- | --- | --- |
 | V1 手部检测 | IPN HandS val，1500 图 / 1318 只手 | bbox mAP50 0.979，mAP50-95 0.822 |
 | V1 关键点 | 同上 | pose mAP50 0.824，mAP50-95 0.578 |
+| V1 检测延迟 | 640，4060 | PyTorch p50 11.8 / p95 19.7 ms；ONNX CPU 21.0 / 22.2 ms |
 | V2 手势分类（GRU） | IPN HandS，30 fps 关键点 | GT macro-F1 0.642，MediaPipe 0.591 |
 | V2 连续评估（GRU） | val，smooth 9 / min_len 20 | micro-F1 0.726，误触发 2.46 次/分钟 |
 | V0 规则鼠标 | 本机摄像头 640×480 | 约 30 FPS（单独运行） |
@@ -98,6 +99,17 @@ python scripts/v1v2_live.py --demo 3d --mouse       # 双手 3D 操控
 python scripts/v1v2_live.py --demo fruit --mouse    # 双手切水果
 ```
 
+5 点校准（推荐先做）：
+
+```bash
+python scripts/calibrate.py
+python scripts/v1v2_live.py --mouse --dry-run --calibration configs/calibration.json
+```
+
+全屏显示 5 个点，用食指依次指向并保持约 1 s；脚本拟合摄像头→屏幕的单应矩阵，
+保存到 `configs/calibration.json`（本机文件，已忽略）。重投影误差建议 < 80 px，
+否则重标。换摄像头、分辨率或显示缩放后需要重新校准。
+
 离线跑视频（不接摄像头）：
 
 ```bash
@@ -127,6 +139,12 @@ python scripts/eval_gesture.py --checkpoint runs/gesture_gru/best.pt --data data
 python scripts/eval_continuous.py --preds runs/eval/gru_gt_val/preds.npz --data data/gesture --split val
 ```
 
+检测器 ONNX 导出与 CPU 延迟：
+
+```bash
+python scripts/export_pose_onnx.py
+```
+
 V1 训练命令和集群脚本见 `scripts/cluster/`。
 
 ## 已知问题
@@ -134,7 +152,7 @@ V1 训练命令和集群脚本见 `scripts/cluster/`。
 - V1 在 IPN（第三人称、他人拍摄）上训练，本人摄像头存在域差；自采数据微调尚未完成。
 - V2 的 15 类是 IPN 手势，不含“捏合/开掌/握拳”；鼠标点击/滚轮目前用几何规则，属于 hybrid 方案。
 - 手心/手背朝向相反时，关键点语义可能镜像；跟踪能压位置抖动，压不了语义。
-- 5 点校准未完成，当前光标使用固定中央区域映射。
+- 5 点校准已实现；校准文件是本机生成的 `configs/calibration.json`（已忽略），换摄像头/分辨率/显示缩放后需重标。
 - 演示模式约 27 FPS，快速动作仍有一到两帧延迟；切水果用短时前瞻补偿。
 - 双手演示丢手时会暂停并提示，不会自动退出；按 `r` 重开、`g` 回鼠标。
 - test split 尚未使用，所有指标均为 val。

@@ -1,6 +1,6 @@
 # 实验结果
 
-最后更新：2026-11-23。所有指标均为 IPN HandS 官方 val（test 封存）。
+最后更新：2026-11-29。所有指标均为 IPN HandS 官方 val（test 封存）。
 
 ## 硬件
 
@@ -31,8 +31,17 @@
 | mAP50-95 | 0.822 | 0.578 |
 
 - 本地 `model.val` 复现集群结果，误差 < 0.001。
-- 4060 上单帧推理约 2.2 ms；摄像头预览约 30 FPS。
+- 4060、640、PyTorch FP32：摄像头单帧 infer p50 11.8 / p95 19.7 ms（240 帧，无手）；带手视频 p50 12.8 / p95 19.7 ms。
 - 权重：`runs/pose/full/best.pt`（6 MB）。
+
+### 检测器部署（640，batch 1）
+
+| 后端 | 大小 | p50 | p95 |
+| --- | ---: | ---: | ---: |
+| PyTorch FP32，4060 | 6.2 MB | 11.8 ms | 19.7 ms |
+| ONNX Runtime CPU | 12.2 MB | 21.0 ms | 22.2 ms |
+
+ONNX 导出与 CPU 延迟脚本：`python scripts/export_pose_onnx.py`。本机未装 ORT-GPU/TensorRT，正式实时演示仍用 PyTorch CUDA。
 
 ## V2：手势分类
 

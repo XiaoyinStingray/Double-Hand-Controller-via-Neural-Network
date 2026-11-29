@@ -341,6 +341,8 @@ def main() -> None:
                         default=(0.25, 0.75), metavar=("X0", "X1"))
     parser.add_argument("--active-y", type=float, nargs=2,
                         default=(0.30, 0.70), metavar=("Y0", "Y1"))
+    parser.add_argument("--calibration", type=Path, default=None,
+                        help="5-point homography JSON from scripts/calibrate.py")
     parser.add_argument("--mincutoff", type=float, default=1.0)
     parser.add_argument("--beta", type=float, default=0.012)
     parser.add_argument("--deadzone", type=float, default=1.5)
@@ -394,6 +396,13 @@ def main() -> None:
                                  pinch_latch=args.pinch_latch,
                                  pinch_unlatch=args.pinch_unlatch)
     mapper = FixedRegionMapper(tuple(args.active_x), tuple(args.active_y))
+    if args.calibration is not None:
+        from src.control.cursor import HomographyMapper
+        try:
+            mapper = HomographyMapper.from_file(args.calibration)
+        except Exception as exc:
+            raise SystemExit(f"cannot load calibration: {exc}")
+        print(f"calibration {args.calibration}")
     state = "RUNNING"
 
     print(f"camera {args.camera} | backend {cap.getBackendName()} | "
@@ -507,8 +516,10 @@ def main() -> None:
                           f"{raw:5s} -> {stable:5s} | {state:6s} {action:10s} | "
                           f"pinch {pinch} | {bits}")
             else:
-                rx0, ry0, rx1, ry1 = mapper.region_px(frame.shape[1], frame.shape[0])
-                cv2.rectangle(frame, (rx0, ry0), (rx1, ry1), (90, 90, 90), 1)
+                if hasattr(mapper, "region_px"):
+                    rx0, ry0, rx1, ry1 = mapper.region_px(frame.shape[1],
+                                                         frame.shape[0])
+                    cv2.rectangle(frame, (rx0, ry0), (rx1, ry1), (90, 90, 90), 1)
                 draw_result(frame, result, feat, raw, stable,
                             fps, detect_ms, n_switches, state,
                             controller.current_action(now, stable),

@@ -273,3 +273,4 @@ config.local.*
 tools/
 
 /docs/
+/configs/

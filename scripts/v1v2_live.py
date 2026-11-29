@@ -158,6 +158,8 @@ def main():
                    metavar=("X0", "X1"))
     p.add_argument("--active-y", type=float, nargs=2, default=(0.30, 0.70),
                    metavar=("Y0", "Y1"))
+    p.add_argument("--calibration", type=Path, default=None,
+                   help="5-point homography JSON from scripts/calibrate.py")
     p.add_argument("--mincutoff", type=float, default=1.0)
     p.add_argument("--beta", type=float, default=0.012)
     p.add_argument("--deadzone", type=float, default=1.5)
@@ -241,7 +243,7 @@ def main():
     mouse = None
     mapper = None
     if args.mouse:
-        from src.control.cursor import FixedRegionMapper
+        from src.control.cursor import FixedRegionMapper, HomographyMapper
         from src.control.mouse import MouseController
         mouse = MouseController(
             dry_run=args.dry_run,
@@ -264,6 +266,14 @@ def main():
             pinch_unlatch=args.pinch_unlatch,
         )
         mapper = FixedRegionMapper(tuple(args.active_x), tuple(args.active_y))
+        if args.calibration is not None:
+            try:
+                mapper = HomographyMapper.from_file(args.calibration)
+            except Exception as exc:
+                raise SystemExit(f"cannot load calibration: {exc}")
+            cal = json.loads(args.calibration.read_text(encoding="utf-8"))
+            print(f"calibration {args.calibration} | "
+                  f"reproj {cal.get('reproj_mean_px', 0.0):.1f}px")
 
     rules = {}
     stabs = {}
@@ -295,6 +305,8 @@ def main():
     last_label = {}
     side_state = {}
     times = deque(maxlen=30)
+    infer_all = []
+    proc_all = []
     t_first = None
     t_last = None
     n = 0
@@ -323,6 +335,7 @@ def main():
                 break
             if flip:
                 frame = cv2.flip(frame, 1)
+            t_proc = time.perf_counter()
 
             t0 = time.perf_counter()
             res = model.predict(frame, imgsz=640, conf=args.conf,
@@ -506,6 +519,8 @@ def main():
                 t_first = now
             t_last = now
             times.append(now)
+            infer_all.append(infer_ms)
+            proc_all.append((time.perf_counter() - t_proc) * 1000.0)
             fps = (len(times) - 1) / (times[-1] - times[0]) if len(times) > 1 else 0.0
             n += 1
 
@@ -623,6 +638,14 @@ def main():
 
     if n and t_first is not None and t_last is not None and t_last > t_first:
         print(f"frames {n} | avg fps {(n - 1) / (t_last - t_first):5.1f}")
+    if infer_all:
+        vals = infer_all[5:] or infer_all
+        print(f"infer  p50 {np.percentile(vals, 50):5.2f} ms | "
+              f"p95 {np.percentile(vals, 95):5.2f} ms")
+    if proc_all:
+        vals = proc_all[5:] or proc_all
+        print(f"process p50 {np.percentile(vals, 50):5.2f} ms | "
+              f"p95 {np.percentile(vals, 95):5.2f} ms")
     return 0
 
 
