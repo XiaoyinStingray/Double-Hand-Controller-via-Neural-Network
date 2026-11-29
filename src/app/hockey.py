@@ -32,7 +32,7 @@ class AirHockey:
         self.max_speed = max_speed
         self.rng = random.Random(seed)
         self.trail = deque(maxlen=12)
-        self.hint = "palm moves paddle | r restart | fist 0.8s exits | g mouse | q quit"
+        self.hint = "palm moves paddle | r restart | fist 1.0s exit | g mouse | q"
         self.inputs = {}
         self.reset(0.0)
 
@@ -263,7 +263,10 @@ class AirHockey:
                         cv2.FONT_HERSHEY_SIMPLEX, 0.8, color, 2)
 
         if self.over:
-            msg = f"{self.winner} WINS  {self.score['Left']} : {self.score['Right']}"
+            if self.winner == "DRAW":
+                msg = f"DRAW  {self.score['Left']} : {self.score['Right']}"
+            else:
+                msg = f"{self.winner} WINS  {self.score['Left']} : {self.score['Right']}"
             size = cv2.getTextSize(msg, cv2.FONT_HERSHEY_SIMPLEX, 0.95, 3)[0]
             org = ((self.w - size[0]) // 2, self.h // 2)
             pad = 18
@@ -274,7 +277,7 @@ class AirHockey:
                         (0, 0, 0), 6)
             cv2.putText(frame, msg, org, cv2.FONT_HERSHEY_SIMPLEX, 0.95,
                         (0, 255, 255), 3)
-            sub = "r restart   |   fist 0.8s exit"
+            sub = "r restart   |   fist 1.0s exit"
             size = cv2.getTextSize(sub, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 1)[0]
             cv2.putText(frame, sub, ((self.w - size[0]) // 2, self.h // 2 + 44),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.55, (220, 220, 220), 1)

@@ -64,7 +64,7 @@ class Particle:
 class FruitNinja:
     def __init__(self, width: int, height: int,
                  duration: float = 60.0,
-                 lives: int = 3,
+                 lives: int = 5,
                  spawn_interval: float = 0.9,
                  seed: int = 0):
         self.w = int(width)
@@ -73,7 +73,7 @@ class FruitNinja:
         self.start_lives = lives
         self.spawn_interval = spawn_interval
         self.rng = random.Random(seed)
-        self.hint = "fast index fingers slice | r restart | fist 0.8s exits | g mouse | q quit"
+        self.hint = "fast index fingers slice | r restart | fist 1.0s exit | g mouse | q"
         self.trail = {"Left": deque(maxlen=14), "Right": deque(maxlen=14)}
         self.prev_tip = {}
         self.prev_raw = {}
@@ -195,7 +195,7 @@ class FruitNinja:
             return
         dt = min(max(dt, 0.0), 0.10)
         if now - self.start_t >= self.duration:
-            self._finish(now, "TIME")
+            self._finish(now, "TIME UP")
             return
 
         if now >= self.next_spawn:
@@ -211,7 +211,7 @@ class FruitNinja:
                 if not f.bomb:
                     self.lives -= 1
                     if self.lives <= 0:
-                        self._finish(now, "MISS")
+                        self._finish(now, "OUT OF LIVES")
                         return
                 continue
             alive.append(f)
@@ -319,7 +319,7 @@ class FruitNinja:
                         cv2.FONT_HERSHEY_SIMPLEX, 0.95, (0, 0, 0), 6)
             cv2.putText(frame, msg, ((self.w - size[0]) // 2, self.h // 2),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.95, (0, 255, 255), 3)
-            sub = "r restart   |   fist 0.8s exit"
+            sub = "r restart   |   fist 1.0s exit"
             size = cv2.getTextSize(sub, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 1)[0]
             cv2.putText(frame, sub, ((self.w - size[0]) // 2, self.h // 2 + 40),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.55, (220, 220, 220), 1)

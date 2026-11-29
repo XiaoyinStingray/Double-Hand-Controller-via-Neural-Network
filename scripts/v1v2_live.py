@@ -184,7 +184,7 @@ def main():
     p.add_argument("--hockey-target", type=int, default=3)
     p.add_argument("--hockey-time", type=float, default=90.0)
     p.add_argument("--hockey-speed", type=float, default=200.0)
-    p.add_argument("--fruit-lives", type=int, default=3)
+    p.add_argument("--fruit-lives", type=int, default=5)
     p.add_argument("--fruit-time", type=float, default=60.0)
     p.add_argument("--enter-hold", type=float, default=0.6)
     p.add_argument("--exit-hold", type=float, default=1.0)
