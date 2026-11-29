@@ -104,6 +104,13 @@ python scripts/v1v2_live.py --demo fruit --mouse    # 双手切水果
 python scripts/v1v2_live.py --source path/to/video.avi --demo 3d --headless
 ```
 
+录制演示视频（带叠加层）：
+
+```bash
+python scripts/v1v2_live.py --demo 3d --record demo_3d.mp4
+python scripts/v1v2_live.py --source path/to/video.avi --demo fruit --headless --record demo_fruit.mp4
+```
+
 `--game` 是 `--demo hockey` 的别名。带 `--mouse` 时双手张开 0.6 s 进入演示；
 不带 `--mouse` 时启动即进入。握拳 1.0 s 退出，`g` 手动切换，`r` 重置当前
 演示，`q` 退出。演示中丢手只暂停并提示，不会自动切回鼠标。

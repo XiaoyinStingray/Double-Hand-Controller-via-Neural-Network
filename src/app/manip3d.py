@@ -72,7 +72,7 @@ class Manip3D:
         self.roll = 0.0
         self.yaw_v = 0.0
         self.pitch_v = 0.0
-        self.scale = 1.0
+        self.scale = 0.9
         self.pinched = {}
         self.prev_tip = {}
         self.prev_two = None

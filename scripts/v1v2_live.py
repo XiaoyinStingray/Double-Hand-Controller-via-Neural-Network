@@ -135,6 +135,8 @@ def main():
     p.add_argument("--no-flip", action="store_true")
     p.add_argument("--snapshot", type=Path, default=None,
                    help="headless: save annotated frames to this directory")
+    p.add_argument("--record", type=Path, default=None,
+                   help="write annotated output video (mp4)")
     p.add_argument("--conf", type=float, default=0.35)
     p.add_argument("--min-kpt-conf", type=float, default=0.30)
     p.add_argument("--min-box", type=float, default=30.0)
@@ -296,6 +298,17 @@ def main():
     t_first = None
     t_last = None
     n = 0
+    writer = None
+
+    def write_record(img):
+        nonlocal writer
+        if writer is None:
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+            if args.record.parent:
+                args.record.parent.mkdir(parents=True, exist_ok=True)
+            writer = cv2.VideoWriter(str(args.record), fourcc, 30.0,
+                                     (img.shape[1], img.shape[0]))
+        writer.write(img)
 
     print(f"model {args.model.name} | gru {'on' if use_gru else 'off'} | T={T}")
     print(f"mouse {'on' if args.mouse else 'off'} | dry_run={args.dry_run} | "
@@ -508,15 +521,18 @@ def main():
                     print(f"frame {n:4d} | fps {fps:5.1f} | infer {infer_ms:4.1f} ms | "
                           f"gru {gru_ms:4.2f} ms | tracks {len(tracks)} | {lab} | "
                           f"{mode}{gs} | {mouse_state} {act}")
-                if args.snapshot is not None and n % 30 == 0:
-                    args.snapshot.mkdir(parents=True, exist_ok=True)
+                if args.snapshot is not None and n % 30 == 0 or args.record is not None:
                     shot = frame.copy()
                     if mode == "DEMO" and demo is not None:
                         demo.draw_world(shot)
                         demo.draw_hud(shot, now)
                     else:
                         draw(shot, tracks, last_label)
-                    cv2.imwrite(str(args.snapshot / f"f{n:05d}.jpg"), shot)
+                    if args.snapshot is not None and n % 30 == 0:
+                        args.snapshot.mkdir(parents=True, exist_ok=True)
+                        cv2.imwrite(str(args.snapshot / f"f{n:05d}.jpg"), shot)
+                    if args.record is not None:
+                        write_record(shot)
             else:
                 if mode == "DEMO":
                     demo.draw_world(frame)
@@ -571,6 +587,8 @@ def main():
                 hint_y = frame.shape[0] - 34 if mode == "DEMO" else frame.shape[0] - 12
                 cv2.putText(frame, hint, (10, hint_y),
                             cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
+                if args.record is not None:
+                    write_record(frame)
                 cv2.imshow("V1+V2 live", frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (27, ord("q")):
@@ -600,6 +618,8 @@ def main():
     finally:
         cap.release()
         cv2.destroyAllWindows()
+        if writer is not None:
+            writer.release()
 
     if n and t_first is not None and t_last is not None and t_last > t_first:
         print(f"frames {n} | avg fps {(n - 1) / (t_last - t_first):5.1f}")
