@@ -34,6 +34,7 @@ class HandFeatures:
     angles: np.ndarray     # (5,) deg
     pinch: float
     d_knuckle: float
+    pinch_mid: float
     palm: np.ndarray       # (2,) px
     tip: np.ndarray        # (2,) px
     v_palm: np.ndarray     # (2,) px/s
@@ -63,6 +64,7 @@ def extract_features(pts, side, prev_q, dt, v_palm):
 
     pinch = float(np.linalg.norm(q[4] - q[8]))
     d_knuckle = float(min(np.linalg.norm(q[4] - q[5]), np.linalg.norm(q[4] - q[6])))
+    pinch_mid = float(np.linalg.norm(q[4] - q[12]))
 
     if prev_q is None or dt <= 0:
         vel = np.zeros((21, 2), dtype=np.float64)
@@ -71,7 +73,8 @@ def extract_features(pts, side, prev_q, dt, v_palm):
 
     palm = pts[list(PALM_IDX)].mean(axis=0)
     return HandFeatures(side, pts, q, vel, fingers, angles, pinch, d_knuckle,
-                        palm, pts[8], np.asarray(v_palm, dtype=np.float64))
+                        pinch_mid, palm, pts[8],
+                        np.asarray(v_palm, dtype=np.float64))
 
 
 class PalmVelocity:

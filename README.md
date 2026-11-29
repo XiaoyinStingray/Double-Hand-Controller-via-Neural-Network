@@ -99,6 +99,18 @@ python scripts/v1v2_live.py --demo 3d --mouse       # 双手 3D 操控
 python scripts/v1v2_live.py --demo fruit --mouse    # 双手切水果
 ```
 
+双手鼠标（一只手定位、一只手点按）：
+
+```bash
+python scripts/v1v2_live.py --mouse --two-hand-mouse --dry-run
+python scripts/v1v2_live.py --mouse --two-hand-mouse --calibration configs\calibration.json
+```
+
+默认**右手定位、左手点击**：定位手食指指向前方移动光标；点击手拇指-食指捏合 =
+左键，拇指-中指捏合 = 右键，按住左键捏合并移动定位手 = 拖拽。定位手张开 = 滚轮，
+握拳 = 暂停。`--point-side left` 可交换。双手鼠标模式下自动进 demo 关闭，用 `g` 进。
+触发太松/太紧：`--click-enter 0.25` / `--click-exit 0.35`。
+
 5 点校准（推荐先做）：
 
 ```bash

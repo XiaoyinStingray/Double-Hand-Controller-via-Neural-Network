@@ -2,6 +2,7 @@
 
 Optional layers on top of the same pipeline:
   --mouse          geometric mouse (cursor / click / drag / scroll)
+  --two-hand-mouse one hand points, the other clicks
   --demo hockey    two-hand air hockey
   --demo 3d        pinch-driven 3D object viewer
   --demo fruit     two-hand fruit slicing
@@ -170,6 +171,11 @@ def main():
     p.add_argument("--scroll-invert", action="store_true")
     p.add_argument("--pinch-latch", type=float, default=0.42)
     p.add_argument("--pinch-unlatch", type=float, default=0.52)
+    p.add_argument("--two-hand-mouse", action="store_true",
+                   help="one hand points, the other clicks")
+    p.add_argument("--point-side", choices=["left", "right"], default="right")
+    p.add_argument("--click-enter", type=float, default=0.22)
+    p.add_argument("--click-exit", type=float, default=0.32)
     p.add_argument("--drag-move", type=float, default=12.0)
     p.add_argument("--drag-gain", type=float, default=2.0)
     p.add_argument("--raw-pinch-enter", type=float, default=0.22)
@@ -278,6 +284,16 @@ def main():
                   f"reproj {cal.get('reproj_mean_px', 0.0):.1f}px | "
                   f"screen {mouse.screen_w}x{mouse.screen_h} "
                   f"at ({mouse.screen_left}, {mouse.screen_top})")
+
+    two = None
+    if args.mouse and args.two_hand_mouse:
+        from src.control.two_hand_mouse import TwoHandMouse
+        two = TwoHandMouse(mouse, enter=args.click_enter, exit=args.click_exit,
+                           drag_move_px=args.drag_move)
+        print(f"two-hand mouse: point {args.point_side} | "
+              f"pinch=left click, thumb-middle=right click")
+    elif args.two_hand_mouse:
+        print("[warn] --two-hand-mouse needs --mouse")
 
     rules = {}
     stabs = {}
@@ -429,12 +445,15 @@ def main():
             primary = max(tracks, key=lambda t: (t.box[0] + t.box[2]) / 2) if tracks else None
             pfeat = feats.get(primary.track_id) if primary is not None else None
             geom = geoms.get(primary.track_id, "NONE") if primary is not None else "NONE"
+            th_point = None
+            th_click = None
+            th_stable = "NONE"
 
             # single-hand mouse <-> two-hand demo
             if args.game:
                 if mode == "MOUSE":
                     open_hands = sum(1 for g in geoms.values() if g == "OPEN")
-                    ready = len(feats) >= 2 and open_hands >= 2
+                    ready = (two is None and len(feats) >= 2 and open_hands >= 2)
                     if ready:
                         if enter_since is None:
                             enter_since = now
@@ -448,6 +467,8 @@ def main():
                             if mouse is not None:
                                 mouse.on_hand_lost()
                                 mouse_state = "RUNNING"
+                            if two is not None:
+                                two.reset()
                     else:
                         enter_since = None
                 else:
@@ -461,6 +482,8 @@ def main():
                         if mouse is not None:
                             mouse.on_hand_lost()
                             mouse_state = "RUNNING"
+                        if two is not None:
+                            two.reset()
 
             if mode == "DEMO":
                 if need_reset:
@@ -497,6 +520,35 @@ def main():
                 else:
                     demo.set_inputs({}, now)
                     last_now = None
+            elif mouse is not None and two is not None:
+                point_tid = None
+                click_tid = None
+                for tid, side in sides.items():
+                    if side.lower() == args.point_side:
+                        point_tid = tid
+                    else:
+                        click_tid = tid
+                th_point = feats.get(point_tid) if point_tid is not None else None
+                th_click = feats.get(click_tid) if click_tid is not None else None
+                th_stable = (geoms.get(point_tid, "NONE")
+                             if point_tid is not None else "NONE")
+                if th_point is None:
+                    mouse.on_hand_lost()
+                    two.reset()
+                elif mouse_state == "RUNNING":
+                    if (th_stable == "FIST"
+                            and stabs[point_tid].held(now) >= args.pause_hold):
+                        mouse.pause()
+                        two.reset()
+                        mouse_state = "PAUSED"
+                    else:
+                        two.update(th_stable, th_point, th_click, mapper,
+                                   frame.shape[1], frame.shape[0], now)
+                elif (th_stable == "OPEN"
+                      and stabs[point_tid].held(now) >= args.resume_hold):
+                    mouse.resume()
+                    two.reset()
+                    mouse_state = "RUNNING"
             elif mouse is not None:
                 if pfeat is None:
                     mouse.on_hand_lost()
@@ -531,7 +583,9 @@ def main():
             if args.headless:
                 if n % 30 == 0:
                     lab = ", ".join(last_label.get(t.track_id, f"#{t.track_id}") for t in tracks)
-                    act = (mouse.current_action(now, geom)
+                    act = (two.status()
+                           if (two is not None and mode == "MOUSE")
+                           else mouse.current_action(now, geom)
                            if mouse is not None and mode == "MOUSE" else "-")
                     gs = (f" {args.demo} {demo.status()}"
                           if demo is not None and mode == "DEMO" else "")
@@ -582,22 +636,41 @@ def main():
                                 f"gru {gru_ms:4.2f} ms  tracks {len(tracks)}",
                                 (10, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.62, (0, 255, 255), 2)
                     extra = f"geom {geom}"
-                    if mouse is not None:
+                    if two is not None:
+                        extra = f"2H point {args.point_side} | {two.status()}"
+                        if th_point is None:
+                            extra += " | SHOW POINT HAND"
+                        if th_click is None:
+                            extra += " | SHOW CLICK HAND"
+                        if mouse.cursor is not None:
+                            extra += (f" | {int(mouse.cursor[0])},"
+                                      f"{int(mouse.cursor[1])}")
+                    elif mouse is not None:
                         extra += f" | {mouse_state} {mouse.current_action(now, geom)}"
                         if mouse.cursor is not None:
                             extra += f" | {int(mouse.cursor[0])},{int(mouse.cursor[1])}"
                     cv2.putText(frame, extra, (10, 58),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.62, (0, 255, 0), 2)
-                    if pfeat is not None:
+                    if two is not None and th_click is not None:
+                        cv2.putText(frame,
+                                    f"click pinch {th_click.pinch:.2f} "
+                                    f"mid {th_click.pinch_mid:.2f}",
+                                    (10, 86), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
+                                    (220, 220, 220), 1)
+                    elif pfeat is not None:
                         bits = "".join("1" if f else "0" for f in pfeat.fingers)
                         cv2.putText(frame,
                                     f"pinch {pfeat.pinch:.2f} dKn {pfeat.d_knuckle:.2f} "
                                     f"aIdx {pfeat.angles[1]:3.0f} {bits}",
                                     (10, 86), cv2.FONT_HERSHEY_SIMPLEX, 0.5,
                                     (220, 220, 220), 1)
-                    hint = "Esc/q quit | p pause | r resume"
-                    if args.game:
-                        hint += f" | both hands open = {args.demo}"
+                    if two is not None:
+                        hint = ("two-hand: index pinch left | middle pinch right | "
+                                "hold + move = drag | q quit")
+                    else:
+                        hint = "Esc/q quit | p pause | r resume"
+                        if args.game:
+                            hint += f" | both hands open = {args.demo}"
                     if args.game and enter_since is not None:
                         remain = max(0.0, args.enter_hold - (now - enter_since))
                         cv2.putText(frame, f"{args.demo.upper()} in {remain:.1f}s",
@@ -622,15 +695,21 @@ def main():
                     if mouse is not None:
                         mouse.on_hand_lost()
                         mouse_state = "RUNNING"
+                    if two is not None:
+                        two.reset()
                 if mouse is not None and key == ord("p"):
                     mouse.pause()
                     mouse_state = "PAUSED"
+                    if two is not None:
+                        two.reset()
                 if args.game and mode == "DEMO" and key == ord("r"):
                     demo.reset(now)
                     demo_lost_since = None
                 elif mouse is not None and key == ord("r"):
                     mouse.resume()
                     mouse_state = "RUNNING"
+                    if two is not None:
+                        two.reset()
 
             if args.frames and n >= args.frames:
                 break

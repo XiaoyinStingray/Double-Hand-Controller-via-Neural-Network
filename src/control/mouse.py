@@ -284,23 +284,35 @@ class MouseController:
 
         # cursor follows a stable POINT only, and freezes during pre-pinch
         if stable == "POINT" and not self.pinch_latched:
-            if not self.was_pointing:
-                self.filter.reset()
-                self.last_sent = None
-                self.was_pointing = True
-            point = feat.tip if self.cursor_source == "tip" else feat.pts[5]
-            sx, sy = mapper.map(point, frame_w, frame_h,
-                                self.screen_w, self.screen_h)
-            fx, fy = self.filter((sx, sy), now)
-            if self.last_sent is None or math.hypot(
-                    fx - self.last_sent[0], fy - self.last_sent[1]) >= self.deadzone_px:
-                self._move(fx, fy)
-                self.last_sent = (fx, fy)
-            self.cursor = (fx, fy)
-            self._set_action("MOVE", now)
+            self.move_to(feat.tip if self.cursor_source == "tip" else feat.pts[5],
+                         mapper, frame_w, frame_h, now)
         else:
-            self.was_pointing = False
+            self.end_move()
 
+        self.scroll_with(stable, feat, now)
+
+    def move_to(self, point_xy, mapper, frame_w: int, frame_h: int,
+                now: float) -> None:
+        if not self.was_pointing:
+            self.filter.reset()
+            self.last_sent = None
+            self.was_pointing = True
+        sx, sy = mapper.map(point_xy, frame_w, frame_h,
+                            self.screen_w, self.screen_h)
+        fx, fy = self.filter((sx, sy), now)
+        if self.last_sent is None or math.hypot(
+                fx - self.last_sent[0], fy - self.last_sent[1]) >= self.deadzone_px:
+            self._move(fx, fy)
+            self.last_sent = (fx, fy)
+        self.cursor = (fx, fy)
+        self._set_action("MOVE", now)
+
+    def end_move(self) -> None:
+        self.was_pointing = False
+
+    def scroll_with(self, stable: str, feat, now: float) -> None:
+        if stable == "OPEN" and feat is None:
+            stable = "NONE"
         # open palm + vertical offset from the anchor = wheel joystick.
         # Holding the hand above/below the anchor keeps scrolling; returning
         # to the anchor (or leaving OPEN) stops. Speed scales with offset.
@@ -330,6 +342,25 @@ class MouseController:
             self.was_open = False
             self.scroll_anchor_y = None
             self.scroll_accum = 0.0
+
+    def left_click(self) -> None:
+        self._click()
+
+    def right_click(self) -> None:
+        if self.dry_run:
+            print("[dry] RIGHT CLICK")
+        elif _pyautogui is not None:
+            _pyautogui.click(button="right")
+
+    def press_left(self) -> None:
+        if not self.dragging:
+            self._down()
+            self.dragging = True
+
+    def release_left(self) -> None:
+        if self.dragging:
+            self._up()
+            self.dragging = False
 
     def current_action(self, now: float, fallback: str = "IDLE") -> str:
         if self.paused:
