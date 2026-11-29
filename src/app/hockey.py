@@ -211,8 +211,9 @@ class AirHockey:
 
         gy0 = self.h // 2 - GOAL_H // 2
         gy1 = self.h // 2 + GOAL_H // 2
-        cv2.line(frame, (3, gy0), (3, gy1), colors["Left"], 6)
-        cv2.line(frame, (self.w - 4, gy0), (self.w - 4, gy1), colors["Right"], 6)
+        cv2.rectangle(frame, (0, gy0), (9, gy1), colors["Left"], -1)
+        cv2.rectangle(frame, (self.w - 10, gy0), (self.w - 1, gy1),
+                      colors["Right"], -1)
 
         for i, (tx, ty) in enumerate(self.trail):
             a = (i + 1) / len(self.trail)

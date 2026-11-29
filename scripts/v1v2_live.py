@@ -231,8 +231,8 @@ def main():
     tracker = SimpleHandTracker(max_tracks=args.max_tracks,
                                 min_hits=args.min_hits,
                                 max_age=args.max_age,
-                                iou_thr=0.12 if args.game else 0.2,
-                                alpha_kpt=0.90 if args.game else args.kpt_alpha)
+                                iou_thr=0.12 if (args.game and not args.mouse) else 0.2,
+                                alpha_kpt=0.90 if (args.game and not args.mouse) else args.kpt_alpha)
 
     if args.headless and args.mouse and not args.dry_run:
         raise SystemExit("--headless with --mouse requires --dry-run")
@@ -414,6 +414,7 @@ def main():
                             enter_since = None
                             demo_lost_since = None
                             tracker.alpha_kpt = 0.90
+                            tracker.iou_thr = 0.12
                             if mouse is not None:
                                 mouse.on_hand_lost()
                                 mouse_state = "RUNNING"
@@ -426,6 +427,7 @@ def main():
                     if fist_out:
                         mode = "MOUSE"
                         tracker.alpha_kpt = args.kpt_alpha
+                        tracker.iou_thr = 0.2
                         if mouse is not None:
                             mouse.on_hand_lost()
                             mouse_state = "RUNNING"
@@ -579,6 +581,7 @@ def main():
                     enter_since = None
                     demo_lost_since = None
                     tracker.alpha_kpt = 0.90 if mode == "DEMO" else args.kpt_alpha
+                    tracker.iou_thr = 0.12 if mode == "DEMO" else 0.2
                     if mouse is not None:
                         mouse.on_hand_lost()
                         mouse_state = "RUNNING"

@@ -104,9 +104,9 @@ python scripts/v1v2_live.py --demo fruit --mouse    # 双手切水果
 python scripts/v1v2_live.py --source path/to/video.avi --demo 3d --headless
 ```
 
-`--game` 是 `--demo hockey` 的别名。双手张开 0.6 s 进入演示；握拳 1.0 s
-退出，`g` 手动切换，`r` 重置当前演示，`q` 退出。演示中丢手只暂停并提示，
-不会自动切回鼠标。
+`--game` 是 `--demo hockey` 的别名。带 `--mouse` 时双手张开 0.6 s 进入演示；
+不带 `--mouse` 时启动即进入。握拳 1.0 s 退出，`g` 手动切换，`r` 重置当前
+演示，`q` 退出。演示中丢手只暂停并提示，不会自动切回鼠标。
 
 - 空气曲棍球：掌心控制挡板，先到 3 分；挡板速度会给冰球加力。
 - 3D 操控：单手捏合旋转，双手捏合移动/缩放，松手保留惯性。

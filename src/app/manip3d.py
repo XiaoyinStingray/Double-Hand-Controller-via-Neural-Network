@@ -185,6 +185,8 @@ class Manip3D:
             if n[2] <= 0.0:
                 continue
             shade = AMBIENT + (1.0 - AMBIENT) * max(0.0, float(n @ self.light))
+            rim = (1.0 - abs(float(n[2]))) ** 2
+            shade = min(1.15, shade + 0.35 * rim)
             color = tuple(int(min(255, c * shade)) for c in base)
             poly = pts[face].astype(np.int32)
             cv2.fillPoly(frame, [poly], color)
