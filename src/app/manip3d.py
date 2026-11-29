@@ -94,6 +94,7 @@ class Manip3D:
     def update(self, now: float, dt: float) -> None:
         dt = min(max(dt, 0.0), 0.1)
         pinched = {}
+        self.pinched = {}
         for side, h in self.inputs.items():
             was = self.pinched.get(side, False)
             th = 0.32 if was else 0.22
@@ -207,7 +208,8 @@ class Manip3D:
                 cv2.circle(frame, (tx, ty), 3, c, -1, cv2.LINE_AA)
             else:
                 cv2.circle(frame, (tx, ty), 14, c, 1, cv2.LINE_AA)
-        if len(self.pinched) == 2 and all(self.pinched.get(s, False) for s in self.pinched):
+        if (len(self.pinched) == 2 and "Left" in self.inputs
+                and "Right" in self.inputs):
             a = self.inputs["Left"]["tip"]
             b = self.inputs["Right"]["tip"]
             cv2.line(frame, (int(a[0]), int(a[1])), (int(b[0]), int(b[1])),
