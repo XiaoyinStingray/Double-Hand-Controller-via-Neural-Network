@@ -13,9 +13,9 @@ import random
 import cv2
 import numpy as np
 
-GRAVITY = 900.0
+GRAVITY = 850.0
 TIP_SPEED_PX = 8.0
-LEAD = 0.8
+LEAD = 1.0
 
 FRUIT_STYLES = [
     ((40, 120, 40), (60, 60, 220)),    # watermelon
@@ -65,7 +65,7 @@ class FruitNinja:
     def __init__(self, width: int, height: int,
                  duration: float = 60.0,
                  lives: int = 3,
-                 spawn_interval: float = 0.75,
+                 spawn_interval: float = 0.9,
                  seed: int = 0):
         self.w = int(width)
         self.h = int(height)
@@ -74,7 +74,7 @@ class FruitNinja:
         self.spawn_interval = spawn_interval
         self.rng = random.Random(seed)
         self.hint = "fast index fingers slice | r restart | fist 0.8s exits | g mouse | q quit"
-        self.trail = {"Left": deque(maxlen=10), "Right": deque(maxlen=10)}
+        self.trail = {"Left": deque(maxlen=14), "Right": deque(maxlen=14)}
         self.prev_tip = {}
         self.prev_raw = {}
         self.reset(0.0)
@@ -87,7 +87,7 @@ class FruitNinja:
         self.fruits = []
         self.halves = []
         self.particles = []
-        self.trail = {"Left": deque(maxlen=10), "Right": deque(maxlen=10)}
+        self.trail = {"Left": deque(maxlen=14), "Right": deque(maxlen=14)}
         self.prev_tip = {}
         self.prev_raw = {}
         self.start_t = now
@@ -104,12 +104,12 @@ class FruitNinja:
         self.reason = reason
 
     def _spawn(self, now: float) -> None:
-        bomb = self.rng.random() < 0.10 and (now - self.start_t) > 8.0
+        bomb = self.rng.random() < 0.08 and (now - self.start_t) > 15.0
         x = self.rng.uniform(70, self.w - 70)
         y = self.h + 30
-        vy = -self.rng.uniform(620, 780)
+        vy = -self.rng.uniform(560, 700)
         vx = (self.w * 0.5 - x) * self.rng.uniform(0.25, 0.60)
-        r = self.rng.uniform(26, 36)
+        r = self.rng.uniform(28, 38)
         if bomb:
             self.fruits.append(Fruit(x, y, vx, vy, 26, (30, 30, 30),
                                      (60, 60, 60), True))
@@ -134,8 +134,8 @@ class FruitNinja:
             else:
                 v = raw - prev
                 n = float(np.linalg.norm(v))
-                if n > 90.0:
-                    v *= 90.0 / n
+                if n > 110.0:
+                    v *= 110.0 / n
                 pred = raw + LEAD * v
             self.prev_raw[side] = raw
             self.prev_tip[side] = pred
@@ -149,7 +149,7 @@ class FruitNinja:
     def _slice(self, a, b, now: float) -> None:
         removed = []
         for i, f in enumerate(self.fruits):
-            if _seg_dist(a, b, (f.x, f.y)) <= f.r + 10:
+            if _seg_dist(a, b, (f.x, f.y)) <= f.r + 12:
                 removed.append(i)
                 if f.bomb:
                     self.lives -= 1
@@ -247,8 +247,20 @@ class FruitNinja:
             return
         cv2.circle(frame, c, int(f.r), f.outer, -1)
         cv2.circle(frame, c, int(f.r * 0.78), f.inner, -1)
+        if f.inner[2] > 180 and f.inner[1] < 100:
+            for k in range(5):
+                a = k * 1.256
+                sx = c[0] + int(f.r * 0.50 * math.cos(a))
+                sy = c[1] + int(f.r * 0.50 * math.sin(a))
+                cv2.circle(frame, (sx, sy), max(1, int(f.r * 0.06)),
+                           (25, 25, 25), -1)
         cv2.circle(frame, (c[0] - int(f.r * 0.25), c[1] - int(f.r * 0.25)),
                    max(2, int(f.r * 0.12)), (245, 245, 245), -1)
+        cv2.circle(frame, c, int(f.r) + 1, (30, 30, 30), 2)
+        cv2.line(frame, (c[0], c[1] - int(f.r)),
+                 (c[0] + 4, c[1] - int(f.r) - 10), (40, 90, 40), 2)
+        cv2.ellipse(frame, (c[0] + 10, c[1] - int(f.r) - 8), (9, 4),
+                    -25, 0, 360, (60, 170, 60), -1)
 
     def draw_world(self, frame) -> None:
         frame[:] = (frame * 0.55).astype(frame.dtype)

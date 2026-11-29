@@ -233,8 +233,10 @@ class AirHockey:
             if "palm" not in h:
                 continue
             p = (int(h["palm"][0]), int(h["palm"][1]))
-            cv2.circle(frame, p, 10, colors.get(side, (200, 200, 200)), 2,
-                       cv2.LINE_AA)
+            col = colors.get(side, (200, 200, 200))
+            px, py = self.paddle[side]
+            cv2.line(frame, p, (int(px), int(py)), col, 1, cv2.LINE_AA)
+            cv2.circle(frame, p, 10, col, 2, cv2.LINE_AA)
 
     def draw_hud(self, frame, now: float) -> None:
         text = f"L {self.score['Left']} : {self.score['Right']} R"
@@ -282,6 +284,11 @@ class AirHockey:
             size = cv2.getTextSize(msg, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)[0]
             cv2.putText(frame, msg, ((self.w - size[0]) // 2, self.h // 2 + 70),
                         cv2.FONT_HERSHEY_SIMPLEX, 0.8, (200, 200, 200), 2)
+        elif now - self.serve_at < 0.30:
+            msg = "GO"
+            size = cv2.getTextSize(msg, cv2.FONT_HERSHEY_SIMPLEX, 0.9, 2)[0]
+            cv2.putText(frame, msg, ((self.w - size[0]) // 2, self.h // 2 + 70),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 255, 120), 2)
 
     def draw(self, frame, now: float) -> None:
         self.draw_world(frame)

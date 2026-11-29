@@ -125,7 +125,7 @@ class Manip3D:
                 self.center += mid - pm
                 self.center_v = (mid - pm) / max(dt, 1e-3)
                 if pd > 8.0:
-                    self.scale = min(max(self.scale * (dist / pd), 0.45), 2.3)
+                    self.scale = min(max(self.scale * (dist / pd), 0.55), 1.2)
                 dang = (ang - pa + math.pi) % (2 * math.pi) - math.pi
                 self.roll += dang
             self.prev_two = (mid, dist, ang)
@@ -143,8 +143,15 @@ class Manip3D:
 
         self.grabbed = bool(pinched)
         self.pitch = min(max(self.pitch, -1.25), 1.25)
-        self.center[0] = min(max(self.center[0], 80), self.w - 80)
-        self.center[1] = min(max(self.center[1], 70), self.h - 70)
+        self.scale = min(max(self.scale, 0.55), 1.2)
+        if not np.isfinite(self.scale):
+            self.scale = 1.0
+        if not np.all(np.isfinite(self.center)):
+            self.center = np.asarray([self.w * 0.5, self.h * 0.5])
+        mx = min(160.0 * self.scale + 30.0, self.w / 2.0 - 50.0)
+        my = min(160.0 * self.scale + 30.0, self.h / 2.0 - 50.0)
+        self.center[0] = min(max(self.center[0], mx), self.w - mx)
+        self.center[1] = min(max(self.center[1], my), self.h - my)
 
     # ---------------- drawing ----------------
     def draw_world(self, frame) -> None:

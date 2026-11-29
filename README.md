@@ -98,6 +98,12 @@ python scripts/v1v2_live.py --demo 3d --mouse       # 双手 3D 操控
 python scripts/v1v2_live.py --demo fruit --mouse    # 双手切水果
 ```
 
+离线跑视频（不接摄像头）：
+
+```bash
+python scripts/v1v2_live.py --source path/to/video.avi --demo 3d --headless
+```
+
 `--game` 是 `--demo hockey` 的别名。双手张开 0.6 s 进入演示；握拳 0.8 s
 退出，`g` 手动切换，`r` 重置当前演示，`q` 退出。演示中丢手只暂停并提示，
 不会自动切回鼠标。
@@ -122,6 +128,8 @@ V1 训练命令和集群脚本见 `scripts/cluster/`。
 - V2 的 15 类是 IPN 手势，不含“捏合/开掌/握拳”；鼠标点击/滚轮目前用几何规则，属于 hybrid 方案。
 - 手心/手背朝向相反时，关键点语义可能镜像；跟踪能压位置抖动，压不了语义。
 - 5 点校准未完成，当前光标使用固定中央区域映射。
+- 演示模式约 27 FPS，快速动作仍有一到两帧延迟；切水果用短时前瞻补偿。
+- 双手演示丢手时会暂停并提示，不会自动退出；按 `r` 重开、`g` 回鼠标。
 - test split 尚未使用，所有指标均为 val。
 
 ## 许可

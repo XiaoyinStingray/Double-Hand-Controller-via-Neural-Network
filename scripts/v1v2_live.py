@@ -67,13 +67,39 @@ def plausible(box, kpts, kconf, min_box, min_kpt_conf, min_inside):
     return palm >= 0.10 * math.hypot(w, h)
 
 
-def assign_sides(tracks):
+def assign_sides(tracks, state=None, now=0.0):
+    """Assign Left/Right; keep sides sticky once two hands are established."""
     if not tracks:
         return {}
-    if len(tracks) == 1:
-        return {tracks[0].track_id: "Right"}
-    ordered = sorted(tracks, key=lambda t: (t.box[0] + t.box[2]) / 2)
-    return {ordered[0].track_id: "Left", ordered[-1].track_id: "Right"}
+    if state is None:
+        if len(tracks) == 1:
+            return {tracks[0].track_id: "Right"}
+        ordered = sorted(tracks, key=lambda t: (t.box[0] + t.box[2]) / 2)
+        return {ordered[0].track_id: "Left", ordered[-1].track_id: "Right"}
+
+    present = {t.track_id for t in tracks}
+    for tid in list(state):
+        if tid not in present and now - state[tid][1] > 1.0:
+            state.pop(tid)
+
+    if len(tracks) >= 2:
+        sides = [state.get(t.track_id, (None, 0.0))[0] for t in tracks[:2]]
+        if None in sides or len(set(sides)) < 2:
+            ordered = sorted(tracks, key=lambda t: (t.box[0] + t.box[2]) / 2)
+            state[ordered[0].track_id] = ("Left", now)
+            state[ordered[-1].track_id] = ("Right", now)
+
+    for tr in tracks:
+        if tr.track_id not in state:
+            used = {s for s, _ in state.values()}
+            if len(tracks) == 1 and not used:
+                side = "Right"
+            else:
+                side = "Left" if "Left" not in used else "Right"
+            state[tr.track_id] = (side, now)
+        else:
+            state[tr.track_id] = (state[tr.track_id][0], now)
+    return {tr.track_id: state[tr.track_id][0] for tr in tracks}
 
 
 def draw(frame, tracks, labels):
@@ -103,6 +129,12 @@ def main():
                    default=ROOT / "runs" / "export" / "gesture_gru.onnx")
     p.add_argument("--meta", type=Path, default=ROOT / "data" / "gesture" / "meta.json")
     p.add_argument("--camera", type=int, default=0)
+    p.add_argument("--source", default=None,
+                   help="camera index or video path; overrides --camera")
+    p.add_argument("--loop", action="store_true", help="loop a video source")
+    p.add_argument("--no-flip", action="store_true")
+    p.add_argument("--snapshot", type=Path, default=None,
+                   help="headless: save annotated frames to this directory")
     p.add_argument("--conf", type=float, default=0.35)
     p.add_argument("--min-kpt-conf", type=float, default=0.30)
     p.add_argument("--min-box", type=float, default=30.0)
@@ -155,7 +187,7 @@ def main():
     p.add_argument("--fruit-lives", type=int, default=3)
     p.add_argument("--fruit-time", type=float, default=60.0)
     p.add_argument("--enter-hold", type=float, default=0.6)
-    p.add_argument("--exit-hold", type=float, default=0.8)
+    p.add_argument("--exit-hold", type=float, default=1.0)
     args = p.parse_args()
 
     if args.demo is None and args.game:
@@ -180,17 +212,26 @@ def main():
         in_name = sess.get_inputs()[0].name
         out_name = sess.get_outputs()[0].name
 
-    cap = cv2.VideoCapture(args.camera)
+    src = args.source if args.source is not None else str(args.camera)
+    try:
+        src_id = int(src)
+    except ValueError:
+        src_id = src
+    is_camera = isinstance(src_id, int)
+    cap = cv2.VideoCapture(src_id)
     if not cap.isOpened():
-        raise SystemExit(f"cannot open camera {args.camera}")
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-    cap.set(cv2.CAP_PROP_FPS, 30)
+        raise SystemExit(f"cannot open source {src_id}")
+    if is_camera:
+        cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+        cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        cap.set(cv2.CAP_PROP_FPS, 30)
+    flip = is_camera and not args.no_flip
 
     model = YOLO(str(args.model))
     tracker = SimpleHandTracker(max_tracks=args.max_tracks,
                                 min_hits=args.min_hits,
                                 max_age=args.max_age,
+                                iou_thr=0.12 if args.game else 0.2,
                                 alpha_kpt=0.90 if args.game else args.kpt_alpha)
 
     if args.headless and args.mouse and not args.dry_run:
@@ -243,12 +284,14 @@ def main():
     mode = "DEMO" if (args.game and not args.mouse) else "MOUSE"
     need_hands = 2 if args.demo == "hockey" else 1
     demo_active = True
+    demo_lost_since = None
     need_reset = True
     enter_since = None
     last_now = None
 
     states = {}
     last_label = {}
+    side_state = {}
     times = deque(maxlen=30)
     t_first = None
     t_last = None
@@ -261,8 +304,12 @@ def main():
         while True:
             ok, frame = cap.read()
             if not ok:
+                if args.loop and not is_camera:
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                    continue
                 break
-            frame = cv2.flip(frame, 1)
+            if flip:
+                frame = cv2.flip(frame, 1)
 
             t0 = time.perf_counter()
             res = model.predict(frame, imgsz=640, conf=args.conf,
@@ -289,7 +336,7 @@ def main():
                         obs.append(HandObservation(box, kp, float(score)))
 
             tracks = tracker.update(obs, now)
-            sides = assign_sides(tracks)
+            sides = assign_sides(tracks, side_state, now)
             gru_ms = 0.0
             feats = {}
 
@@ -365,6 +412,7 @@ def main():
                             mode = "DEMO"
                             need_reset = True
                             enter_since = None
+                            demo_lost_since = None
                             tracker.alpha_kpt = 0.90
                             if mouse is not None:
                                 mouse.on_hand_lost()
@@ -388,6 +436,12 @@ def main():
                     need_reset = False
                 demo_active = len(feats) >= need_hands
                 if demo_active:
+                    demo_lost_since = None
+                else:
+                    if demo_lost_since is None:
+                        demo_lost_since = now
+                    demo_active = (now - demo_lost_since) < 0.5
+                if demo_active:
                     inputs = {}
                     for tid, f in feats.items():
                         side = sides.get(tid)
@@ -403,7 +457,8 @@ def main():
                         inputs[side] = {"u": u, "v": v, "tip": f.tip,
                                         "palm": f.palm, "pinch": float(f.pinch),
                                         "geom": geoms.get(tid, "NONE")}
-                    demo.set_inputs(inputs, now)
+                    if inputs:
+                        demo.set_inputs(inputs, now)
                     dt = 0.0 if last_now is None else now - last_now
                     demo.update(now, dt)
                     last_now = now
@@ -451,6 +506,15 @@ def main():
                     print(f"frame {n:4d} | fps {fps:5.1f} | infer {infer_ms:4.1f} ms | "
                           f"gru {gru_ms:4.2f} ms | tracks {len(tracks)} | {lab} | "
                           f"{mode}{gs} | {mouse_state} {act}")
+                if args.snapshot is not None and n % 30 == 0:
+                    args.snapshot.mkdir(parents=True, exist_ok=True)
+                    shot = frame.copy()
+                    if mode == "DEMO" and demo is not None:
+                        demo.draw_world(shot)
+                        demo.draw_hud(shot, now)
+                    else:
+                        draw(shot, tracks, last_label)
+                    cv2.imwrite(str(args.snapshot / f"f{n:05d}.jpg"), shot)
             else:
                 if mode == "DEMO":
                     demo.draw_world(frame)
@@ -513,6 +577,7 @@ def main():
                     mode = "MOUSE" if mode == "DEMO" else "DEMO"
                     need_reset = True
                     enter_since = None
+                    demo_lost_since = None
                     tracker.alpha_kpt = 0.90 if mode == "DEMO" else args.kpt_alpha
                     if mouse is not None:
                         mouse.on_hand_lost()
@@ -522,6 +587,7 @@ def main():
                     mouse_state = "PAUSED"
                 if args.game and mode == "DEMO" and key == ord("r"):
                     demo.reset(now)
+                    demo_lost_since = None
                 elif mouse is not None and key == ord("r"):
                     mouse.resume()
                     mouse_state = "RUNNING"
