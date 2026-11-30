@@ -1,6 +1,6 @@
 # 实验结果
 
-最后更新：2026-11-29。所有指标均为 IPN HandS 官方 val（test 封存）。
+最后更新：2026-11-30。所有指标均为 IPN HandS 官方 val（test 封存）。
 
 ## 硬件
 
@@ -34,6 +34,28 @@
 - 4060、640、PyTorch FP32：摄像头单帧 infer p50 11.8 / p95 19.7 ms（240 帧，无手）；带手视频 p50 12.8 / p95 19.7 ms。
 - 权重：`runs/pose/full/best.pt`（6 MB）。
 
+关键点 PCK（1500 图，conf 0.01，IoU 0.5 匹配，按 GT 手框对角线归一化）：
+
+| 指标 | 值 |
+| --- | ---: |
+| 匹配召回 | 0.976（1287/1318） |
+| PCK@0.1 | 0.922 |
+| PCK@0.2 | 0.979 |
+| PCK@0.3 | 0.992 |
+
+受控退化（同一 val，PCK 条件于匹配手）：
+
+| 条件 | 检测召回 | PCK@0.1 | PCK@0.2 |
+| --- | ---: | ---: | ---: |
+| clean | 0.976 | 0.922 | 0.979 |
+| dark (×0.5) | 0.976 | 0.923 | 0.980 |
+| bright (×1.6) | 0.982 | 0.910 | 0.977 |
+| blur (5×5) | 0.979 | 0.918 | 0.978 |
+| noise (σ=15) | 0.451 | 0.871 | 0.969 |
+| lowres (320→640) | 0.978 | 0.919 | 0.979 |
+
+光照/模糊/低分辨率基本稳定；强高斯噪声下检测召回减半，条件 PCK 反而偏高（只剩易检样本），需与召回联合解读。
+
 ### 检测器部署（640，batch 1）
 
 | 后端 | 大小 | p50 | p95 |
@@ -41,7 +63,8 @@
 | PyTorch FP32，4060 | 6.2 MB | 11.8 ms | 19.7 ms |
 | ONNX Runtime CPU | 12.2 MB | 21.0 ms | 22.2 ms |
 
-ONNX 导出与 CPU 延迟脚本：`python scripts/export_pose_onnx.py`。本机未装 ORT-GPU/TensorRT，正式实时演示仍用 PyTorch CUDA。
+ONNX 导出与 CPU 延迟脚本：`python scripts/export_pose_onnx.py`。本机未装 ORT-GPU/TensorRT，正式实时演示仍用 PyTorch CUDA；检测器 ONNX 也可直接用
+`python scripts/v1v2_live.py --model runs/export/hand_pose.onnx ...` 跑完整管线（CPU p50 22.1 / p95 24.3 ms）。
 
 ## V2：手势分类
 
@@ -89,6 +112,14 @@ python scripts/export_gesture_onnx.py --checkpoint runs/gesture_gru/best.pt
 # 检测/姿态
 python scripts/build_pose_dataset.py --out data/pose
 python scripts/train_pose.py --data data/pose/pose.yaml --epochs 100 --batch 16
+python scripts/export_pose_onnx.py
+
+# 报告图表/离线分析（输出到 docs/report/figures，本地忽略）
+python scripts/analysis/v1_pose_metrics.py
+python scripts/analysis/v1_robustness.py
+python scripts/analysis/v1_training.py
+python scripts/analysis/v2_figures.py
+python scripts/analysis/ui_figures.py
 ```
 
 ## 说明
@@ -96,4 +127,5 @@ python scripts/train_pose.py --data data/pose/pose.yaml --epochs 100 --batch 16
 - 类别不平衡明显，训练使用类别加权 CE；评估用 macro-F1 和每类指标，不只报 accuracy。
 - 4 个 IPN 视频的 AVI 流有损坏，10 fps 抽帧尾部少 3–4 帧，已单独标记，不影响关键点序列。
 - IPN HandS 的 MediaPipe Hands 文件在 Google Drive 已 404，改用 MP Holistic 的 hand_landmarks 作为噪声基线。
-- 当前规则鼠标、hybrid 集成和自采数据实验尚未纳入本表。
+- 实时系统：V0 规则鼠标约 30 FPS；V1+V2 摄像头约 27–30 FPS，处理阶段 p50 10.8 ms（无手）/18.7 ms（曲棍球）。规则鼠标、hybrid、校准和三个演示已实现，交互说明见 README。
+- 自采数据、端到端浏览器任务和游戏得分尚未纳入本表；test split 保持封存。
