@@ -39,6 +39,8 @@ def parse_args():
                    help="extra windows root for domain adaptation (e.g. S1)")
     p.add_argument("--extra-val", type=Path, default=None,
                    help="extra val root (e.g. S2)")
+    p.add_argument("--extra-repeat", type=int, default=1,
+                   help="repeat extra training data to oversample the target domain")
     p.add_argument("--init", type=Path, default=None,
                    help="checkpoint to initialize from (fine-tune)")
     p.add_argument("--model", choices=["mlp", "gru", "tcn", "transformer"], default="mlp")
@@ -141,8 +143,8 @@ def main():
     train_ds = GestureWindowDataset(args.data, "train", T=T)
     val_ds = GestureWindowDataset(args.data, "val", T=T)
     if args.extra_data is not None:
-        train_ds = ConcatDataset(
-            [train_ds, GestureWindowDataset(args.extra_data, "train", T=T)])
+        extra = GestureWindowDataset(args.extra_data, "train", T=T)
+        train_ds = ConcatDataset([train_ds] + [extra] * max(1, args.extra_repeat))
     if args.extra_val is not None:
         val_ds = ConcatDataset(
             [val_ds, GestureWindowDataset(args.extra_val, "val", T=T)])

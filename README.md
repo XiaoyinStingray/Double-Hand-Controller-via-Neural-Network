@@ -88,7 +88,7 @@ python scripts/record_self.py --session S1
 python scripts/build_self_dataset.py --session S1 --out data/self/gesture_s1
 python scripts/train_gesture.py --data data/gesture \
     --extra-data data/self/gesture_s1 --init runs/gesture_gru/best.pt \
-    --model gru --epochs 15 --lr 3e-4 --out runs/gesture_gru_s1
+    --model gru --epochs 15 --lr 3e-4 --extra-repeat 10 --out runs/gesture_gru_s1
 ```
 
 ## 运行
