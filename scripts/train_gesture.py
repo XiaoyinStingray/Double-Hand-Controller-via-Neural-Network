@@ -23,7 +23,7 @@ import torch
 import torch.nn as nn
 from sklearn.metrics import (accuracy_score, classification_report,
                              confusion_matrix, f1_score)
-from torch.utils.data import DataLoader
+from torch.utils.data import ConcatDataset, DataLoader
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -35,6 +35,12 @@ from src.models.gesture import build_model, count_parameters  # noqa: E402
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--data", type=Path, default=ROOT / "data" / "gesture")
+    p.add_argument("--extra-data", type=Path, default=None,
+                   help="extra windows root for domain adaptation (e.g. S1)")
+    p.add_argument("--extra-val", type=Path, default=None,
+                   help="extra val root (e.g. S2)")
+    p.add_argument("--init", type=Path, default=None,
+                   help="checkpoint to initialize from (fine-tune)")
     p.add_argument("--model", choices=["mlp", "gru", "tcn", "transformer"], default="mlp")
     p.add_argument("--epochs", type=int, default=60)
     p.add_argument("--batch", type=int, default=256)
@@ -134,12 +140,22 @@ def main():
 
     train_ds = GestureWindowDataset(args.data, "train", T=T)
     val_ds = GestureWindowDataset(args.data, "val", T=T)
+    if args.extra_data is not None:
+        train_ds = ConcatDataset(
+            [train_ds, GestureWindowDataset(args.extra_data, "train", T=T)])
+    if args.extra_val is not None:
+        val_ds = ConcatDataset(
+            [val_ds, GestureWindowDataset(args.extra_val, "val", T=T)])
     train_loader = DataLoader(train_ds, batch_size=args.batch, shuffle=True,
                               num_workers=args.workers, pin_memory=True)
     val_loader = DataLoader(val_ds, batch_size=args.batch * 2, shuffle=False,
                             num_workers=args.workers, pin_memory=True)
 
     model = build_model(args.model, in_dim=in_dim, num_classes=len(classes)).to(device)
+    if args.init is not None:
+        ckpt = torch.load(args.init, map_location=device)
+        model.load_state_dict(ckpt["state_dict"])
+        print(f"initialized from {args.init}")
     n_params = count_parameters(model)
 
     weight = None

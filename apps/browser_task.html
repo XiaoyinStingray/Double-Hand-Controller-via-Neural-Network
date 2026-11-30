@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Hand Mouse End-to-End Task</title>
+<style>
+  :root { --ink:#111; --muted:#666; --line:#d8d8d8; --ok:#2f9e44; --accent:#1864ab; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+         color:var(--ink); background:#f7f8fa; }
+  header { position:sticky; top:0; z-index:5; background:#fff;
+           border-bottom:1px solid var(--line); padding:14px 24px;
+           display:flex; gap:18px; align-items:center; }
+  h1 { font-size:18px; margin:0; }
+  #status { color:var(--muted); font-size:13px; }
+  #panel { position:fixed; right:16px; bottom:16px; width:300px; z-index:9;
+           background:#fff; border:1px solid var(--line); border-radius:10px;
+           padding:12px 14px; font-size:12px; box-shadow:0 6px 24px rgba(0,0,0,.08); }
+  #panel b { font-size:13px; }
+  #log { max-height:120px; overflow:auto; color:#444; font-family:Consolas,monospace;
+         font-size:11px; margin-top:6px; white-space:pre-wrap; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 24px 160px; }
+  p { line-height:1.7; }
+  .targets { display:grid; grid-template-columns:repeat(2, 180px); gap:28px;
+             margin:40px 0 60px; }
+  .target { width:180px; height:96px; border:2px solid var(--accent);
+            border-radius:12px; background:#fff; color:var(--accent);
+            font-size:20px; font-weight:700; cursor:pointer; }
+  .target.done { background:#e7f8ed; border-color:var(--ok); color:var(--ok); }
+  .spacer { height:520px; }
+  .lower { margin-top:40px; display:flex; gap:40px; align-items:flex-start; }
+  #drag-box { width:90px; height:90px; border-radius:12px; background:#ffe8cc;
+              border:2px solid #d9480f; cursor:grab; touch-action:none; }
+  #drop-zone { width:180px; height:140px; border:3px dashed #868e96; border-radius:14px;
+               display:flex; align-items:center; justify-content:center; color:#868e96; }
+  #drop-zone.hot { border-color:var(--ok); color:var(--ok); background:#ebfbee; }
+  .footer { color:#999; font-size:12px; }
+  .btn { padding:10px 18px; border-radius:8px; border:1px solid var(--accent);
+         background:var(--accent); color:#fff; font-size:14px; cursor:pointer; }
+  .btn.ghost { background:#fff; color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>手势鼠标端到端任务</h1>
+  <span id="status">按 Start 开始；完成 5 个目标、1 次拖拽、滚动到底部</span>
+  <button id="start" class="btn">Start</button>
+  <button id="reset" class="btn ghost">Reset</button>
+</header>
+
+<main>
+  <p>当前任务用于单次端到端评测。请用校准后的手势鼠标完成页面上所有标记项：
+     点击 5 个目标按钮、把橙色方块拖到虚线框、滚动到页面底部。全部完成后右下方会显示总耗时。</p>
+
+  <div class="targets">
+    <button class="target" data-target="T1">目标 1</button>
+    <button class="target" data-target="T2">目标 2</button>
+    <button class="target" data-target="T3">目标 3</button>
+    <button class="target" data-target="T4">目标 4</button>
+    <button class="target" data-target="T5">目标 5</button>
+  </div>
+
+  <div class="spacer"></div>
+
+  <p>中间留出空白，模拟长页面。继续向下滚动。</p>
+  <div class="spacer"></div>
+
+  <div class="lower">
+    <div id="drag-box" title="拖我"></div>
+    <div id="drop-zone">拖到这里</div>
+  </div>
+
+  <div class="spacer"></div>
+  <p class="footer">页面底部标记。到达这里后，滚动任务完成。</p>
+  <div id="bottom" style="height:80px"></div>
+</main>
+
+<div id="panel">
+  <b>任务状态</b>
+  <div id="progress">未开始</div>
+  <div id="log"></div>
+  <button id="download" class="btn ghost" style="margin-top:8px">下载 CSV</button>
+</div>
+
+<script>
+(() => {
+  const startBtn = document.getElementById('start');
+  const resetBtn = document.getElementById('reset');
+  const dlBtn = document.getElementById('download');
+  const statusEl = document.getElementById('status');
+  const progressEl = document.getElementById('progress');
+  const logEl = document.getElementById('log');
+
+  let started = false, finished = false;
+  let t0 = 0;
+  let events = [];
+  let clicked = new Set();
+  let dragged = false, scrolled = false;
+
+  function log(type, extra = {}) {
+    const ev = Object.assign({
+      type, t_ms: started ? +(performance.now() - t0).toFixed(1) : 0,
+      x: extra.x ?? null, y: extra.y ?? null
+    }, extra);
+    events.push(ev);
+    logEl.textContent = events.slice(-6).map(e =>
+      `${e.t_ms}ms ${e.type}${e.target ? ' ' + e.target : ''}`).join('\n');
+    return ev;
+  }
+
+  function update() {
+    const n = clicked.size;
+    progressEl.textContent = started
+      ? `目标 ${n}/5 · 拖拽 ${dragged ? '✓' : '—'} · 滚动 ${scrolled ? '✓' : '—'}`
+      : '未开始';
+    if (started && n === 5 && dragged && scrolled && !finished) {
+      finished = true;
+      const total = +(performance.now() - t0).toFixed(1);
+      log('complete', { total_ms: total });
+      statusEl.textContent = `完成，用时 ${(total / 1000).toFixed(1)} s`;
+    }
+  }
+
+  startBtn.addEventListener('click', (e) => {
+    if (started) return;
+    started = true; t0 = performance.now();
+    log('start', { x: e.clientX, y: e.clientY });
+    statusEl.textContent = '进行中…';
+    update();
+  });
+
+  resetBtn.addEventListener('click', () => location.reload());
+
+  dlBtn.addEventListener('click', () => {
+    const header = 'type,target,t_ms,total_ms,x,y,ok\n';
+    const rows = events.map(e => [
+      e.type, e.target ?? '', e.t_ms ?? '', e.total_ms ?? '',
+      e.x ?? '', e.y ?? '', e.ok === undefined ? '' : e.ok
+    ].join(',')).join('\n');
+    const blob = new Blob([header + rows], {type: 'text/csv;charset=utf-8'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `e2e_${Date.now()}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.querySelectorAll('.target').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      if (!started) { statusEl.textContent = '先按 Start'; return; }
+      const name = btn.dataset.target;
+      if (clicked.has(name)) return;
+      clicked.add(name);
+      btn.classList.add('done');
+      log('target', { target: name, x: e.clientX, y: e.clientY, ok: true });
+      update();
+    });
+  });
+
+  // pointer drag (works with native mouse-down / move / up)
+  const box = document.getElementById('drag-box');
+  const zone = document.getElementById('drop-zone');
+  let dragging = false, dx = 0, dy = 0;
+  box.addEventListener('pointerdown', (e) => {
+    if (!started) return;
+    dragging = true;
+    const rect = box.getBoundingClientRect();
+    dx = e.clientX - rect.left; dy = e.clientY - rect.top;
+    box.style.position = 'fixed';
+    box.style.left = rect.left + 'px';
+    box.style.top = rect.top + 'px';
+    box.setPointerCapture(e.pointerId);
+    box.style.cursor = 'grabbing';
+    log('drag_start', { x: e.clientX, y: e.clientY });
+  });
+  box.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    box.style.position = 'fixed';
+    box.style.left = (e.clientX - dx) + 'px';
+    box.style.top = (e.clientY - dy) + 'px';
+    const r = zone.getBoundingClientRect();
+    const over = e.clientX >= r.left && e.clientX <= r.right &&
+                 e.clientY >= r.top && e.clientY <= r.bottom;
+    zone.classList.toggle('hot', over);
+  });
+  box.addEventListener('pointerup', (e) => {
+    if (!dragging) return;
+    dragging = false;
+    box.style.cursor = 'grab';
+    const r = zone.getBoundingClientRect();
+    const over = e.clientX >= r.left && e.clientX <= r.right &&
+                 e.clientY >= r.top && e.clientY <= r.bottom;
+    if (over && !dragged) {
+      dragged = true;
+      zone.textContent = '已放置';
+      log('drop', { x: e.clientX, y: e.clientY, ok: true });
+      update();
+    } else {
+      log('drop', { x: e.clientX, y: e.clientY, ok: false });
+    }
+    zone.classList.remove('hot');
+  });
+
+  window.addEventListener('scroll', () => {
+    if (!started || scrolled) return;
+    if (window.scrollY + window.innerHeight >=
+        document.body.scrollHeight - 24) {
+      scrolled = true;
+      log('scroll_bottom', { ok: true });
+      update();
+    }
+  }, {passive: true});
+
+  window.__e2e = { events: () => events, reset: () => { events=[]; started=false;
+    finished=false; clicked.clear(); dragged=false; scrolled=false; } };
+})();
+</script>
+</body>
+</html>

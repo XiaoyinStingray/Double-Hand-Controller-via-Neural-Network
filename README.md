@@ -82,6 +82,15 @@ python scripts/record_self.py --session S1
 
 多显示器用 `--list-monitors` 选屏，再加 `--monitor N`。
 
+录完后的提取与微调：
+
+```bash
+python scripts/build_self_dataset.py --session S1 --out data/self/gesture_s1
+python scripts/train_gesture.py --data data/gesture \
+    --extra-data data/self/gesture_s1 --init runs/gesture_gru/best.pt \
+    --model gru --epochs 15 --lr 3e-4 --out runs/gesture_gru_s1
+```
+
 ## 运行
 
 规则鼠标（先 dry-run，确认手势后再实际控制）：
@@ -153,6 +162,15 @@ python scripts/v1v2_live.py --source path/to/video.avi --demo 3d --headless
 python scripts/v1v2_live.py --demo 3d --record demo_3d.mp4
 python scripts/v1v2_live.py --source path/to/video.avi --demo fruit --headless --record demo_fruit.mp4
 ```
+
+端到端任务页（需要校准后的鼠标）：
+
+```powershell
+start apps\browser_task.html
+```
+
+完成 5 个目标、1 次拖拽、滚动到底部后，右下方会显示总耗时，并可下载 CSV。
+建议重复 10 次，统计成功率、完成时间和误操作。
 
 `--game` 是 `--demo hockey` 的别名。带 `--mouse` 时双手张开 0.6 s 进入演示；
 不带 `--mouse` 时启动即进入。握拳 1.0 s 退出，`g` 手动切换，`r` 重置当前
