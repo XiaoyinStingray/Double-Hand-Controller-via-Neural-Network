@@ -1,4 +1,4 @@
-"""V2 GRU figures: per-class F1, confusion, training curves, timeline, models."""
+"""V2 GRU figures: per-class F1, confusion, training, timeline, models."""
 
 from __future__ import annotations
 
@@ -10,6 +10,12 @@ from pathlib import Path
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
+import sys
+sys.path.insert(0, str(ROOT))
+
+from scripts.analysis.figure_style import (  # noqa: E402
+    CLASS_CMAP, CLASS_COLORS, PALETTE, apply, save,
+)
 
 
 def load_json(path):
@@ -39,7 +45,7 @@ def main():
                    default=ROOT / "runs" / "eval" / "gru_gt_val" / "preds.npz")
     p.add_argument("--meta", type=Path, default=ROOT / "data" / "gesture" / "meta.json")
     p.add_argument("--history", type=Path,
-                   default=ROOT / "runs" / "gesture_gru" / "history.csv")
+                   default=ROOT / "runs" / "gesture_gru_ce" / "history.csv")
     p.add_argument("--out", type=Path,
                    default=ROOT / "docs" / "report" / "figures")
     p.add_argument("--timeline-windows", type=int, default=280)
@@ -48,14 +54,10 @@ def main():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
+    from matplotlib.colors import Normalize
     from scipy.ndimage import uniform_filter1d
 
-    plt.rcParams.update({
-        "font.size": 9, "axes.titlesize": 10, "axes.labelsize": 9,
-        "figure.dpi": 120, "savefig.dpi": 180, "axes.spines.top": False,
-        "axes.spines.right": False,
-    })
-
+    apply()
     args.out.mkdir(parents=True, exist_ok=True)
     meta = json.loads(args.meta.read_text(encoding="utf-8"))
     names = [meta["classes"][str(i)] for i in range(len(meta["classes"]))]
@@ -71,26 +73,29 @@ def main():
     macro = float(np.mean([v["f1"] for v in metrics.values()]))
     result = {"macro_f1_recomputed": macro, "per_class": metrics}
 
-    # per-class F1
-    fig, ax = plt.subplots(figsize=(9, 3.2))
+    # horizontal per-class F1
+    fig, ax = plt.subplots(figsize=(5.8, 3.5))
     vals = [metrics[n]["f1"] for n in names]
-    ax.bar(range(len(names)), vals, color="#2a7fb8")
-    ax.set_xticks(range(len(names)))
-    ax.set_xticklabels(names, rotation=45, ha="right")
-    ax.set_ylim(0, 1)
-    ax.set_ylabel("F1")
+    ypos = np.arange(len(names))
+    colors = [PALETTE["red"] if v < 0.5 else PALETTE["blue"] for v in vals]
+    ax.barh(ypos, vals, color=colors, height=0.72)
+    ax.set_yticks(ypos)
+    ax.set_yticklabels(names)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1.02)
+    ax.set_xlabel("F1")
+    ax.grid(axis="x", color="#DDDDDD")
+    ax.grid(axis="y", visible=False)
     ax.set_title("V2 GRU per-class F1 (val, GT landmarks)")
-    for i, v in enumerate(vals):
-        ax.text(i, v + 0.02, f"{v:.2f}", ha="center", fontsize=6)
-    fig.tight_layout()
-    fig.savefig(args.out / "v2_class_f1.png")
-    plt.close(fig)
+    for y, v in zip(ypos, vals):
+        ax.text(v + 0.015, y, f"{v:.2f}", va="center", fontsize=7)
+    save(fig, args.out / "v2_class_f1")
 
     # normalized confusion
     cm = np.zeros((len(names), len(names)), np.int64)
     np.add.at(cm, (y_true, y_pred), 1)
     row = cm / np.maximum(cm.sum(axis=1, keepdims=True), 1)
-    fig, ax = plt.subplots(figsize=(6.4, 5.6))
+    fig, ax = plt.subplots(figsize=(5.5, 4.7))
     im = ax.imshow(row, cmap="Blues", vmin=0, vmax=1)
     ax.set_xticks(range(len(names)))
     ax.set_yticks(range(len(names)))
@@ -99,6 +104,7 @@ def main():
     ax.set_xlabel("predicted")
     ax.set_ylabel("true")
     ax.set_title("V2 confusion (row-normalized, val)")
+    ax.grid(False)
     for i in range(len(names)):
         for j in range(len(names)):
             if row[i, j] >= 0.05:
@@ -106,33 +112,51 @@ def main():
                         fontsize=5.5,
                         color="white" if row[i, j] > 0.5 else "black")
     fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
-    fig.tight_layout()
-    fig.savefig(args.out / "v2_confusion.png")
-    plt.close(fig)
+    save(fig, args.out / "v2_confusion")
 
-    # training curves
+    # training curves: unweighted CE vs the weighted training criterion
     hist = []
     with open(args.history, newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
             hist.append({k: float(v) for k, v in r.items()})
     if hist:
-        ep = [h["epoch"] for h in hist]
-        fig, axs = plt.subplots(1, 2, figsize=(9, 3.1))
-        axs[0].plot(ep, [h["train_loss"] for h in hist], label="train")
-        axs[0].plot(ep, [h["val_loss"] for h in hist], label="val")
+        ep = np.array([h["epoch"] for h in hist])
+        val_ce = np.array([h.get("val_ce_unweighted", h["val_loss"]) for h in hist])
+        val_w = np.array([h["val_loss"] for h in hist])
+        train_ce = np.array([h.get("train_ce_unweighted", np.nan) for h in hist])
+        val_f1 = np.array([h["val_f1"] for h in hist])
+        train_f1 = np.array([h["train_f1"] for h in hist])
+        best = int(np.argmax(val_f1))
+
+        fig, axs = plt.subplots(1, 2, figsize=(6.7, 2.85))
+        axs[0].plot(ep, val_ce, color=PALETTE["blue"], label="val CE (unweighted)")
+        axs[0].plot(ep, val_w, "--", color=PALETTE["gray"],
+                    label="val weighted criterion")
+        if np.isfinite(train_ce).any():
+            axs[0].plot(ep, train_ce, ":", color=PALETTE["sky"],
+                        label="train CE (unweighted)")
+        axs[0].axvline(ep[best], color=PALETTE["red"], lw=0.9, ls=":")
         axs[0].set_xlabel("epoch")
         axs[0].set_ylabel("loss")
-        axs[0].legend()
         axs[0].set_title("GRU loss")
-        axs[1].plot(ep, [h["train_f1"] for h in hist], label="train")
-        axs[1].plot(ep, [h["val_f1"] for h in hist], label="val")
+        axs[0].legend(loc="best")
+        axs[0].set_ylim(0.8, max(2.45, float(val_w.max()) + 0.1))
+
+        axs[1].plot(ep, train_f1, color=PALETTE["sky"], label="train")
+        axs[1].plot(ep, val_f1, color=PALETTE["blue"], label="val")
+        axs[1].axvline(ep[best], color=PALETTE["red"], lw=0.9, ls=":")
+        axs[1].scatter([ep[best]], [val_f1[best]], color=PALETTE["red"], zorder=5)
+        axs[1].annotate(f"best {val_f1[best]:.3f} @ {int(ep[best])}",
+                        (ep[best], val_f1[best]),
+                        xytext=(-55, 12), textcoords="offset points",
+                        fontsize=7, color=PALETTE["red"])
         axs[1].set_xlabel("epoch")
         axs[1].set_ylabel("macro-F1")
-        axs[1].legend()
         axs[1].set_title("GRU macro-F1")
+        axs[1].legend(loc="lower right")
+        axs[1].set_ylim(0.4, 1.0)
         fig.tight_layout()
-        fig.savefig(args.out / "v2_training.png")
-        plt.close(fig)
+        save(fig, args.out / "v2_training")
 
     # model comparison GT vs MediaPipe
     models = ["mlp", "tcn", "transformer", "gru"]
@@ -144,34 +168,41 @@ def main():
         gt.append(float(a.get("macro_f1", 0)))
         mph.append(float(b.get("macro_f1", 0)))
     if any(gt):
+        fig, ax = plt.subplots(figsize=(6.2, 2.6))
         x = np.arange(len(models))
-        fig, ax = plt.subplots(figsize=(7, 3.1))
-        ax.bar(x - 0.2, gt, 0.4, label="GT landmarks", color="#2a7fb8")
-        ax.bar(x + 0.2, mph, 0.4, label="MediaPipe", color="#f0a23a")
-        ax.set_xticks(x)
-        ax.set_xticklabels(labels)
-        ax.set_ylim(0, 0.8)
-        ax.set_ylabel("macro-F1")
+        w = 0.36
+        ax.barh(x + w / 2, gt, w, color=PALETTE["blue"], label="GT landmarks")
+        ax.barh(x - w / 2, mph, w, color=PALETTE["orange"], label="MediaPipe")
+        ax.set_yticks(x)
+        ax.set_yticklabels(labels)
+        ax.set_xlim(0, 0.75)
+        ax.set_xlabel("macro-F1")
         ax.set_title("Sequence models (val)")
-        ax.legend()
-        fig.tight_layout()
-        fig.savefig(args.out / "v2_model_comparison.png")
-        plt.close(fig)
+        ax.legend(ncol=1, loc="upper left", bbox_to_anchor=(1.01, 1.0),
+                  frameon=False, borderaxespad=0)
+        ax.grid(axis="x", color="#DDDDDD")
+        ax.grid(axis="y", visible=False)
+        for xi, v in zip(x + w / 2, gt):
+            ax.text(v + 0.01, xi, f"{v:.2f}", va="center", fontsize=6.5)
+        for xi, v in zip(x - w / 2, mph):
+            ax.text(v + 0.01, xi, f"{v:.2f}", va="center", fontsize=6.5)
+        save(fig, args.out / "v2_model_comparison")
 
     # class distribution
     counts = np.bincount(y_true, minlength=len(names))
-    fig, ax = plt.subplots(figsize=(9, 2.8))
-    ax.bar(range(len(names)), counts, color="#6b9e6b")
-    ax.set_xticks(range(len(names)))
-    ax.set_xticklabels(names, rotation=45, ha="right")
-    ax.set_yscale("log")
-    ax.set_ylabel("windows (log)")
+    fig, ax = plt.subplots(figsize=(5.8, 2.2))
+    ax.barh(np.arange(len(names)), counts, color=PALETTE["green"], height=0.7)
+    ax.set_yticks(np.arange(len(names)))
+    ax.set_yticklabels(names)
+    ax.invert_yaxis()
+    ax.set_xscale("log")
+    ax.set_xlabel("windows (log)")
     ax.set_title("Val window distribution")
-    fig.tight_layout()
-    fig.savefig(args.out / "v2_class_distribution.png")
-    plt.close(fig)
+    ax.grid(axis="x", color="#DDDDDD")
+    ax.grid(axis="y", visible=False)
+    save(fig, args.out / "v2_class_distribution")
 
-    # timeline: val video with most GT transitions, densest segment
+    # timeline: choose a video with many GT transitions and a dense segment
     best_video, best_start = None, 0
     best_score = -1
     seg_len = args.timeline_windows
@@ -195,24 +226,34 @@ def main():
     idx = idx[np.argsort(center[idx])]
     idx = idx[best_start:best_start + seg_len]
     yt, yp = y_true[idx], y_pred[idx]
-    pr = probs[idx]
-    sm = uniform_filter1d(pr, size=9, axis=0, mode="nearest")
+    sm = uniform_filter1d(probs[idx], size=9, axis=0, mode="nearest")
     yps = sm.argmax(axis=1)
     t = center[idx] / 30.0
-    fig, ax = plt.subplots(figsize=(10, 3.6))
-    ax.step(t, yt, where="mid", color="black", lw=1.6, label="GT")
-    ax.step(t, yp, where="mid", color="#e07b39", lw=0.8, alpha=0.55,
-            label="pred")
-    ax.step(t, yps, where="mid", color="#2a7fb8", lw=1.2, label="pred smooth")
-    ax.set_yticks(range(len(names)))
-    ax.set_yticklabels(names, fontsize=6.5)
-    ax.set_xlabel("time (s)")
-    ax.set_title(f"V2 continuous timeline: val video #"
-                 f"{best_video} ({val_videos[best_video]})")
-    ax.legend(loc="upper right", ncol=3, fontsize=7)
+
+    fig, axs = plt.subplots(2, 1, figsize=(6.7, 3.4), sharex=True,
+                            gridspec_kw={"height_ratios": [1.35, 1]})
+    axs[0].imshow(np.vstack([yt, yps]), aspect="auto", interpolation="nearest",
+                  cmap=CLASS_CMAP, vmin=-0.5, vmax=14.5,
+                  extent=[t[0], t[-1], 1.5, -0.5])
+    axs[0].set_yticks([0, 1])
+    axs[0].set_yticklabels(["GT", "pred"])
+    axs[0].set_title(f"V2 continuous timeline: val video #"
+                     f"{best_video} ({val_videos[best_video]})")
+    axs[0].grid(False)
+    cbar = fig.colorbar(plt.cm.ScalarMappable(
+        norm=Normalize(-0.5, 14.5), cmap=CLASS_CMAP), ax=axs[0],
+        ticks=range(len(names)), fraction=0.035, pad=0.02)
+    cbar.ax.set_yticklabels(names, fontsize=6)
+
+    conf = sm.max(axis=1)
+    axs[1].plot(t, conf, color=PALETTE["blue"], lw=1.1)
+    axs[1].fill_between(t, 0, conf, color=PALETTE["blue"], alpha=0.12)
+    axs[1].set_ylim(0, 1)
+    axs[1].set_ylabel("max prob")
+    axs[1].set_xlabel("time (s)")
+    axs[1].set_title("Prediction confidence (9-window smooth)", fontsize=8)
     fig.tight_layout()
-    fig.savefig(args.out / "v2_timeline.png")
-    plt.close(fig)
+    save(fig, args.out / "v2_timeline")
     result["timeline"] = {"video_idx": int(best_video),
                           "video": val_videos[best_video],
                           "start_window": int(best_start),

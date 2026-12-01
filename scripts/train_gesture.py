@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 from sklearn.metrics import (accuracy_score, classification_report,
                              confusion_matrix, f1_score)
 from torch.utils.data import ConcatDataset, DataLoader
@@ -72,6 +73,7 @@ def run_epoch(model, loader, criterion, device, optimizer=None, limit_batches=0)
     train = optimizer is not None
     model.train(train)
     total_loss = 0.0
+    ce_sum = 0.0
     n = 0
     preds, ys = [], []
 
@@ -88,6 +90,8 @@ def run_epoch(model, loader, criterion, device, optimizer=None, limit_batches=0)
                 optimizer.step()
 
             total_loss += float(loss.item()) * len(y)
+            ce_sum += float(F.cross_entropy(logits.detach(), y,
+                                            reduction="sum").item())
             n += len(y)
             preds.append(logits.argmax(dim=1).detach().cpu().numpy())
             ys.append(y.detach().cpu().numpy())
@@ -95,7 +99,7 @@ def run_epoch(model, loader, criterion, device, optimizer=None, limit_batches=0)
                 break
 
     if not preds:
-        return 0.0, 0.0, 0.0, np.zeros(0), np.zeros(0)
+        return 0.0, 0.0, 0.0, np.zeros(0), np.zeros(0), 0.0
     y_true = np.concatenate(ys)
     y_pred = np.concatenate(preds)
     return (
@@ -104,6 +108,7 @@ def run_epoch(model, loader, criterion, device, optimizer=None, limit_batches=0)
         f1_score(y_true, y_pred, average="macro", zero_division=0),
         y_true,
         y_pred,
+        ce_sum / max(n, 1),
     )
 
 
@@ -164,6 +169,7 @@ def main():
     if not args.no_class_weights:
         w = np.load(args.data / "class_weights_train.npy")
         weight = torch.tensor(w, dtype=torch.float32, device=device)
+        np.save(out / "class_weights.npy", w)
     criterion = nn.CrossEntropyLoss(weight=weight, label_smoothing=args.label_smoothing)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.wd)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
@@ -181,21 +187,23 @@ def main():
 
     for epoch in range(1, args.epochs + 1):
         t0 = time.perf_counter()
-        tr_loss, tr_acc, tr_f1, _, _ = run_epoch(
+        tr_loss, tr_acc, tr_f1, _, _, tr_ce = run_epoch(
             model, train_loader, criterion, device, optimizer, args.limit_batches)
-        va_loss, va_acc, va_f1, _, _ = run_epoch(
+        va_loss, va_acc, va_f1, _, _, va_ce = run_epoch(
             model, val_loader, criterion, device, None, args.limit_batches)
         scheduler.step()
 
         dt = time.perf_counter() - t0
         history.append({
             "epoch": epoch, "train_loss": tr_loss, "train_acc": tr_acc,
-            "train_f1": tr_f1, "val_loss": va_loss, "val_acc": va_acc,
-            "val_f1": va_f1, "lr": optimizer.param_groups[0]["lr"], "seconds": dt,
+            "train_f1": tr_f1, "train_ce_unweighted": tr_ce,
+            "val_loss": va_loss, "val_acc": va_acc, "val_f1": va_f1,
+            "val_ce_unweighted": va_ce,
+            "lr": optimizer.param_groups[0]["lr"], "seconds": dt,
         })
         print(f"epoch {epoch:03d} | train loss {tr_loss:.4f} acc {tr_acc:.4f} "
-              f"f1 {tr_f1:.4f} | val loss {va_loss:.4f} acc {va_acc:.4f} "
-              f"f1 {va_f1:.4f} | {dt:.1f}s")
+              f"f1 {tr_f1:.4f} ce {tr_ce:.4f} | val loss {va_loss:.4f} "
+              f"ce {va_ce:.4f} acc {va_acc:.4f} f1 {va_f1:.4f} | {dt:.1f}s")
 
         if va_f1 > best_f1:
             best_f1, best_epoch = va_f1, epoch
@@ -221,7 +229,7 @@ def main():
     # final report on val using the best checkpoint
     ckpt = torch.load(best_path, map_location=device)
     model.load_state_dict(ckpt["state_dict"])
-    _, va_acc, va_f1, y_true, y_pred = run_epoch(
+    _, va_acc, va_f1, y_true, y_pred, va_ce = run_epoch(
         model, val_loader, criterion, device, None, 0)
 
     report = classification_report(y_true, y_pred, labels=list(range(len(classes))),
@@ -231,7 +239,8 @@ def main():
     with open(out / "args.json", "w", encoding="utf-8") as f:
         json.dump({k: str(v) for k, v in vars(args).items()}, f, indent=2)
 
-    print(f"\nbest epoch {best_epoch} | val acc {va_acc:.4f} | val macro-F1 {va_f1:.4f}")
+    print(f"\nbest epoch {best_epoch} | val acc {va_acc:.4f} | val macro-F1 {va_f1:.4f} | "
+          f"val CE (unweighted) {va_ce:.4f}")
     print(report)
     print(f"saved {out}")
     return 0

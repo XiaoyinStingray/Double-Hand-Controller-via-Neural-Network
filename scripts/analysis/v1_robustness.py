@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from scripts.analysis.v1_pose_metrics import read_gt, iou  # noqa: E402
+from scripts.analysis.figure_style import PALETTE, apply, save  # noqa: E402
 
 CONDS = ["clean", "dark", "bright", "blur", "noise", "lowres"]
 
@@ -58,13 +59,16 @@ def main():
                    default=ROOT / "docs" / "report" / "figures")
     p.add_argument("--conf", type=float, default=0.01)
     p.add_argument("--match-iou", type=float, default=0.5)
-    p.add_argument("--max-images", type=int, default=300)
+    p.add_argument("--max-images", type=int, default=0,
+                   help="0 uses all images")
     p.add_argument("--device", default="0")
     args = p.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
     model = YOLO(str(args.model))
-    images = sorted(args.images.rglob("*.jpg"))[:args.max_images]
+    images = sorted(args.images.rglob("*.jpg"))
+    if args.max_images:
+        images = images[:args.max_images]
     if not images:
         raise SystemExit("no images")
 
@@ -129,27 +133,36 @@ def main():
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-        plt.rcParams.update({"font.size": 9, "savefig.dpi": 180,
-                             "axes.spines.top": False,
-                             "axes.spines.right": False})
-        x = np.arange(len(CONDS))
-        fig, ax = plt.subplots(figsize=(8, 3.2))
-        ax.bar(x - 0.2, [results[c]["detection_recall"] for c in CONDS],
-               0.4, label="detection recall", color="#2a7fb8")
-        ax.bar(x + 0.2, [results[c]["pck@0.2"] for c in CONDS],
-               0.4, label="PCK@0.2", color="#f0a23a")
-        ax.set_xticks(x)
-        ax.set_xticklabels(CONDS)
-        ax.set_ylim(0, 1)
-        ax.set_ylabel("score")
+        apply()
+        y = np.arange(len(CONDS))
+        fig, ax = plt.subplots(figsize=(6.4, 3.1))
+        rec = np.array([results[c]["detection_recall"] for c in CONDS])
+        pck = np.array([results[c]["pck@0.2"] for c in CONDS])
+        ax.barh(y - 0.18, rec, 0.36, color=PALETTE["blue"],
+                label="detection recall")
+        ax.barh(y + 0.18, pck, 0.36, color=PALETTE["orange"],
+                label="PCK@0.2")
+        ni = CONDS.index("noise")
+        ax.axhspan(ni - 0.45, ni + 0.45, color=PALETTE["red"], alpha=0.07)
+        ax.set_yticks(y)
+        ax.set_yticklabels(CONDS)
+        ax.invert_yaxis()
+        ax.set_xlim(0, 1.02)
+        ax.set_xlabel("score")
         ax.set_title(f"V1 under controlled degradations ({len(images)} val images)")
-        ax.legend()
+        ax.grid(axis="x", color="#DDDDDD")
+        ax.grid(axis="y", visible=False)
+        ax.legend(ncol=2, loc="lower center", bbox_to_anchor=(0.5, -0.32),
+                  frameon=False)
+        for yi, v in zip(y - 0.18, rec):
+            ax.text(v + 0.012, yi, f"{v:.2f}", va="center", fontsize=6.5)
+        for yi, v in zip(y + 0.18, pck):
+            ax.text(v + 0.012, yi, f"{v:.2f}", va="center", fontsize=6.5)
         fig.tight_layout()
-        fig.savefig(args.out / "v1_robustness.png")
-        plt.close(fig)
+        save(fig, args.out / "v1_robustness")
     except Exception as exc:
         print(f"[warn] plot failed: {exc}")
-    print(f"saved {args.out / 'v1_robustness.png'}")
+    print(f"saved {args.out / 'v1_robustness.pdf'}")
     return 0
 
 

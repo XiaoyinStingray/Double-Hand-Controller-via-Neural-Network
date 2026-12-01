@@ -22,6 +22,8 @@ from ultralytics import YOLO
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
+from scripts.analysis.figure_style import PALETTE, apply, save  # noqa: E402
+
 KPT_NAMES = ["wrist", "thumb1", "thumb2", "thumb3", "thumb4",
              "index1", "index2", "index3", "index4",
              "middle1", "middle2", "middle3", "middle4",
@@ -77,6 +79,31 @@ def draw_hand(img, kpts, box, color, label=None):
                     cv2.FONT_HERSHEY_SIMPLEX, 0.5, color, 1)
 
 
+def canonical_hand(kpts):
+    """Wrist at origin, palm-scaled, middle MCP pointing up (plot coords)."""
+    pts = np.asarray(kpts, np.float64)[:, :2].copy()
+    palm = float(np.linalg.norm(pts[0] - pts[9]))
+    if not np.isfinite(palm) or palm < 1e-6:
+        return pts - pts[0]
+    q = (pts - pts[0]) / palm
+    v = q[9]
+    ang = -np.pi / 2 - np.arctan2(v[1], v[0])
+    c, s = np.cos(ang), np.sin(ang)
+    q = q @ np.array([[c, -s], [s, c]]).T
+    q[:, 1] *= -1
+    return q
+
+
+HAND_TEMPLATE = np.array([
+    [0.00, 0.00],
+    [-0.28, 0.12], [-0.46, 0.32], [-0.58, 0.52], [-0.66, 0.70],
+    [-0.26, 0.58], [-0.28, 0.93], [-0.29, 1.16], [-0.30, 1.36],
+    [0.00, 0.64], [0.00, 1.05], [0.00, 1.31], [0.00, 1.54],
+    [0.24, 0.60], [0.27, 0.97], [0.29, 1.20], [0.30, 1.38],
+    [0.45, 0.50], [0.50, 0.80], [0.53, 0.98], [0.55, 1.14],
+], np.float64)
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model", type=Path,
@@ -111,6 +138,7 @@ def main():
     per_kpt_n = np.zeros(21, np.int64)
     qual = []          # (score, image, gt_kpts, gt_box, pred_kpts, pred_box, iou)
     qual_videos = set()
+    sample_kpts = None
 
     for i, img_path in enumerate(images):
         img = cv2.imread(str(img_path))
@@ -164,6 +192,8 @@ def main():
                 ns[a] += int((d[vis] <= float(a)).sum())
             per_kpt[vis, 0] += (d[vis] ** 2)
             per_kpt_n[vis] += 1
+            if sample_kpts is None and v >= 0.88 and len(gt) == 1:
+                sample_kpts = g["kpts"][:, :2].copy()
             if v >= 0.80 and len(gt) == 1 and img_path.parent.name not in qual_videos:
                 gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
                 sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
@@ -200,20 +230,43 @@ def main():
                       ("gt_hands", "matched_hands", "missed_gt",
                        "pck@0.1", "pck@0.2", "pck@0.3")}, indent=2))
 
-    # per-keypoint bar
+    # per-keypoint skeleton heatmap
     try:
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-        fig, ax = plt.subplots(figsize=(10, 3.6))
-        ax.bar(range(21), rmse, color="#2a7fb8")
-        ax.set_xticks(range(21))
-        ax.set_xticklabels(KPT_NAMES, rotation=60, ha="right", fontsize=8)
-        ax.set_ylabel("normalized RMSE (box diag)")
-        ax.set_title("V1 keypoint error (val)")
-        fig.tight_layout()
-        fig.savefig(args.out / "v1_keypoint_rmse.png", dpi=180)
-        plt.close(fig)
+        apply()
+
+        q = HAND_TEMPLATE.copy()
+        fig, ax = plt.subplots(figsize=(4.35, 4.35))
+        for a, b in CONNECTIONS:
+            ax.plot([q[a, 0], q[b, 0]], [q[a, 1], q[b, 1]],
+                    color="#B8B8B8", lw=2.4, solid_capstyle="round", zorder=1)
+        vmin = float(rmse.min()) * 0.85
+        vmax = float(rmse.max()) * 1.05
+        sc = ax.scatter(q[:, 0], q[:, 1], c=rmse, s=78, cmap="YlOrRd",
+                        edgecolors="white", linewidths=0.8,
+                        vmin=vmin, vmax=vmax, zorder=3)
+        ax.annotate("wrist", q[0], xytext=(0, -13), textcoords="offset points",
+                    ha="center", fontsize=7, color=PALETTE["gray"])
+        tips = {4: ("T", (-10, 0), "right"), 8: ("I", (-4, 7), "right"),
+                12: ("M", (0, 9), "center"), 16: ("R", (4, 7), "left"),
+                20: ("P", (0, 9), "center")}
+        for k, (label, off, ha) in tips.items():
+            ax.annotate(f"{label} {rmse[k]:.3f}", q[k], xytext=off,
+                        textcoords="offset points", fontsize=6.8,
+                        ha=ha, color="#333333")
+        ax.set_xlim(q[:, 0].min() - 0.24, q[:, 0].max() + 0.24)
+        ax.set_ylim(q[:, 1].min() - 0.10, q[:, 1].max() + 0.16)
+        ax.set_aspect("equal")
+        ax.axis("off")
+        ax.set_title("V1 per-keypoint error (val)", fontsize=9)
+        cbar = fig.colorbar(sc, ax=ax, fraction=0.04, pad=0.02, shrink=0.66)
+        cbar.set_label("normalized RMSE", fontsize=7.5)
+        cbar.ax.tick_params(labelsize=6.5)
+        ax.text(0.01, 0.01, f"n={total:,} keypoints", transform=ax.transAxes,
+                fontsize=6.5, color=PALETTE["gray"])
+        save(fig, args.out / "v1_keypoint_error")
     except Exception as exc:
         print(f"[warn] plot failed: {exc}")
 
@@ -224,14 +277,14 @@ def main():
             q = img.copy()
             draw_hand(q, gk, gb, (0, 220, 0))
             draw_hand(q, pk, pbx, (0, 0, 255))
-            text = f"GT green | pred red  IoU {v:.2f}"
-            cv2.rectangle(q, (6, 6), (6 + 320, 30), (0, 0, 0), -1)
-            cv2.putText(q, text, (12, 24), cv2.FONT_HERSHEY_SIMPLEX,
-                        0.5, (255, 255, 255), 1)
+            text = f"GT green | pred red | IoU {v:.2f}"
+            cv2.rectangle(q, (6, 6), (6 + 360, 40), (0, 0, 0), -1)
+            cv2.putText(q, text, (12, 32), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.7, (255, 255, 255), 1, cv2.LINE_AA)
             tiles.append(cv2.resize(q, (480, 360)))
-        while len(tiles) % 2:
+        while len(tiles) % 3:
             tiles.append(np.zeros_like(tiles[0]))
-        rows = [np.hstack(tiles[i:i + 2]) for i in range(0, len(tiles), 2)]
+        rows = [np.hstack(tiles[i:i + 3]) for i in range(0, len(tiles), 3)]
         grid = np.vstack(rows)
         cv2.imwrite(str(args.out / "v1_qualitative.jpg"), grid)
         print(f"saved {args.out / 'v1_qualitative.jpg'}")
