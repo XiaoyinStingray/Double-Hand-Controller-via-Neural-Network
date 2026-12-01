@@ -97,6 +97,17 @@ ONNX 导出与 CPU 延迟脚本：`python scripts/export_pose_onnx.py`。本机�
 | Transformer | 1.20 MB | 2.4e-6 | 0.428 ms | 0.452 ms |
 | GRU | 2.04 MB | 1.7e-6 | 0.383 ms | 0.618 ms |
 
+### S1 自采域适应（同一会话 held-out，reps 14–15）
+
+S1：15 类 × 15 次 = 225 段，640×480/30 fps；reps 1–13 训练（195 段、4,440 窗），reps 14–15 held-out（30 段、681 窗）。
+
+| 模型 | S1 acc | S1 macro-F1 | IPN val macro-F1 |
+| --- | ---: | ---: | ---: |
+| IPN-only | 0.157 | 0.111 | **0.642** |
+| S1 fine-tuned（repeat 10，15 epoch） | **0.470** | **0.462** | 0.622 |
+
+S1 微调显著改善自采域，但 IPN val 有小幅回退；更强 S1 权重（repeat 20）可把 IPN val 拉回 0.628，但 S1 held-out 降到 0.446。
+
 ## 复现
 
 ```bash
@@ -109,6 +120,19 @@ python scripts/eval_continuous.py --preds runs/eval/gru_gt_val/preds.npz \
     --data data/gesture --split val --min-len 20 --smooth 9 --conf 0.3
 python scripts/export_gesture_onnx.py --checkpoint runs/gesture_gru/best.pt
 
+# S1 自采域适应（reps 1-13 训练 / 14-15 held-out）
+python scripts/build_self_dataset.py --session S1_train --split-name train \
+    --out data/self/gesture_s1_train
+python scripts/build_self_dataset.py --session S1_val --split-name val \
+    --out data/self/gesture_s1_val
+python scripts/train_gesture.py --data data/gesture \
+    --extra-data data/self/gesture_s1_train \
+    --init runs/gesture_gru/best.pt --model gru --epochs 15 --lr 3e-4 \
+    --extra-repeat 10 --out runs/gesture_gru_s1_holdout
+python scripts/eval_gesture.py --checkpoint runs/gesture_gru_s1_holdout/best.pt \
+    --data data/self/gesture_s1_val --split val \
+    --out runs/eval/gru_s1_val_ft
+
 # 检测/姿态
 python scripts/build_pose_dataset.py --out data/pose
 python scripts/train_pose.py --data data/pose/pose.yaml --epochs 100 --batch 16
@@ -119,6 +143,7 @@ python scripts/analysis/v1_pose_metrics.py
 python scripts/analysis/v1_robustness.py
 python scripts/analysis/v1_training.py
 python scripts/analysis/v2_figures.py
+python scripts/analysis/s1_figures.py
 python scripts/analysis/ui_figures.py
 ```
 
@@ -128,4 +153,4 @@ python scripts/analysis/ui_figures.py
 - 4 个 IPN 视频的 AVI 流有损坏，10 fps 抽帧尾部少 3–4 帧，已单独标记，不影响关键点序列。
 - IPN HandS 的 MediaPipe Hands 文件在 Google Drive 已 404，改用 MP Holistic 的 hand_landmarks 作为噪声基线。
 - 实时系统：V0 规则鼠标约 30 FPS；V1+V2 摄像头约 27–30 FPS，处理阶段 p50 10.8 ms（无手）/18.7 ms（曲棍球）。规则鼠标、hybrid、校准和三个演示已实现，交互说明见 README。
-- 自采数据、端到端浏览器任务和游戏得分尚未纳入本表；test split 保持封存。
+- S1 自采数据已采集并用于同会话域适应；S2/S3 跨会话与最终测试、端到端浏览器任务和游戏得分尚未纳入本表；test split 保持封存。
