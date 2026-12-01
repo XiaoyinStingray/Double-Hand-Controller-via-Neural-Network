@@ -48,6 +48,13 @@ CLASS_INFO = {
 CLASS_ORDER = ["NOG", "P1F", "P2F", "C1F", "C2F", "TUP", "TDN", "TLT",
                "TRT", "OP2", "2C1", "2C2", "ZIN", "ZOT", "GRB"]
 
+HAND_MODE = {
+    "NOG": ("BOTH HANDS VISIBLE - NO ACTION", (200, 200, 200)),
+    "ZIN": ("TWO HANDS", (0, 255, 120)),
+    "ZOT": ("TWO HANDS", (0, 255, 120)),
+}
+DEFAULT_HAND_MODE = ("ONE HAND ONLY (SAME HAND)", (0, 220, 255))
+
 W, H = 960, 720
 
 
@@ -64,12 +71,15 @@ def beep(freq, ms=70, enabled=True):
 def draw(frame, session, cls, rep, reps, state, count, progress,
          paused, note=""):
     canvas = cv2.resize(frame, (W, H), interpolation=cv2.INTER_LINEAR)
-    cv2.rectangle(canvas, (0, 0), (W, 86), (18, 18, 18), -1)
+    cv2.rectangle(canvas, (0, 0), (W, 112), (18, 18, 18), -1)
     title, desc = CLASS_INFO.get(cls, (cls, ""))
     cv2.putText(canvas, f"{session}   {cls}  {title}", (18, 34),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.75, (255, 255, 255), 2)
-    cv2.putText(canvas, desc, (18, 68),
+    cv2.putText(canvas, desc, (18, 64),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.6, (190, 190, 190), 1)
+    mode, mode_color = HAND_MODE.get(cls, DEFAULT_HAND_MODE)
+    cv2.putText(canvas, mode, (18, 98),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.7, mode_color, 2)
     cv2.putText(canvas, f"{rep}/{reps}", (W - 130, 40),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 220, 255), 2)
 
