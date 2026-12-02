@@ -140,8 +140,10 @@
     if (started && n === 5 && dragged && scrolled && !finished) {
       finished = true;
       const total = +(performance.now() - t0).toFixed(1);
-      log('complete', { total_ms: total, ...counts() });
-      statusEl.textContent = `完成，用时 ${(total / 1000).toFixed(1)} s`;
+      const c = counts();
+      log('complete', { total_ms: total, ...c });
+      statusEl.textContent = `完成，用时 ${(total / 1000).toFixed(1)} s · ` +
+        `误点击 ${c.misclicks} · 失败拖拽 ${c.failed_drops}`;
     }
   }
 
