@@ -219,6 +219,12 @@ python scripts/eval_gesture.py --checkpoint runs/gesture_gru/best.pt --data data
 python scripts/eval_continuous.py --preds runs/eval/gru_gt_test/preds.npz --data data/gesture --split test
 ```
 
+一键复现全部 test 指标（V1 + 四个 V2 模型 + 连续评估）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\eval_test_all.ps1
+```
+
 检测器 ONNX 导出与 CPU 延迟：
 
 ```bash
