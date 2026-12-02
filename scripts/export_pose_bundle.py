@@ -52,8 +52,11 @@ def main():
     args.out.mkdir(parents=True)
 
     counts = {}
-    for split in ("train", "val"):
+    for split in ("train", "val", "test"):
         list_path = args.pose_dir / f"{split}.txt"
+        if not list_path.exists():
+            print(f"[skip] {split}: {list_path} not found")
+            continue
         lines = [x for x in list_path.read_text(encoding="utf-8").splitlines() if x]
         n = 0
         for line in lines:
@@ -92,6 +95,8 @@ def main():
         "kpt_shape": [21, 3],
         "flip_idx": list(range(21)),
     }
+    if (args.out / "images" / "test").exists():
+        yaml_data["test"] = "images/test"
     (args.out / "pose.yaml").write_text(
         yaml.safe_dump(yaml_data, sort_keys=False), encoding="utf-8")
 

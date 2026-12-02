@@ -108,10 +108,9 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model", type=Path,
                    default=ROOT / "runs" / "pose" / "full" / "best.pt")
-    p.add_argument("--images", type=Path,
-                   default=ROOT / "data" / "pose_bundle" / "images" / "val")
-    p.add_argument("--labels", type=Path,
-                   default=ROOT / "data" / "pose_bundle" / "labels" / "val")
+    p.add_argument("--split", choices=["train", "val", "test"], default="val")
+    p.add_argument("--images", type=Path, default=None)
+    p.add_argument("--labels", type=Path, default=None)
     p.add_argument("--out", type=Path,
                    default=ROOT / "docs" / "report" / "figures")
     p.add_argument("--conf", type=float, default=0.25)
@@ -119,8 +118,15 @@ def main():
     p.add_argument("--max-images", type=int, default=0)
     p.add_argument("--device", default="0")
     p.add_argument("--qualitative", type=int, default=6)
+    p.add_argument("--tag", default=None,
+                   help="suffix for output files, e.g. test")
     args = p.parse_args()
 
+    if args.images is None:
+        args.images = ROOT / "data" / "pose_bundle" / "images" / args.split
+    if args.labels is None:
+        args.labels = ROOT / "data" / "pose_bundle" / "labels" / args.split
+    suffix = f"_{args.tag}" if args.tag else ""
     args.out.mkdir(parents=True, exist_ok=True)
     model = YOLO(str(args.model))
     images = sorted(args.images.rglob("*.jpg"))
@@ -210,6 +216,7 @@ def main():
     rmse = np.sqrt(per_kpt[:, 0] / np.maximum(per_kpt_n, 1))
     result = {
         "model": str(args.model),
+        "split": args.split,
         "images": len(images),
         "gt_hands": int(gt_hands),
         "matched_hands": int(matched),
@@ -224,8 +231,8 @@ def main():
         "mean_norm_rmse": float(np.sqrt(((per_kpt[:, 0] / np.maximum(per_kpt_n, 1)).mean()))),
         "per_keypoint_rmse": {KPT_NAMES[k]: float(rmse[k]) for k in range(21)},
     }
-    (args.out / "v1_pck.json").write_text(json.dumps(result, indent=2),
-                                           encoding="utf-8")
+    (args.out / f"v1_pck{suffix}.json").write_text(
+        json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps({k: result[k] for k in
                       ("gt_hands", "matched_hands", "missed_gt",
                        "pck@0.1", "pck@0.2", "pck@0.3")}, indent=2))
@@ -260,17 +267,17 @@ def main():
         ax.set_ylim(q[:, 1].min() - 0.10, q[:, 1].max() + 0.16)
         ax.set_aspect("equal")
         ax.axis("off")
-        ax.set_title("V1 per-keypoint error (val)", fontsize=9)
+        ax.set_title(f"V1 per-keypoint error ({args.split})", fontsize=9)
         cbar = fig.colorbar(sc, ax=ax, fraction=0.04, pad=0.02, shrink=0.66)
         cbar.set_label("normalized RMSE", fontsize=7.5)
         cbar.ax.tick_params(labelsize=6.5)
         ax.text(0.01, 0.01, f"n={total:,} keypoints", transform=ax.transAxes,
                 fontsize=6.5, color=PALETTE["gray"])
-        save(fig, args.out / "v1_keypoint_error")
+        save(fig, args.out / f"v1_keypoint_error{suffix}")
     except Exception as exc:
         print(f"[warn] plot failed: {exc}")
 
-    if qual:
+    if qual and args.qualitative > 0:
         qual.sort(key=lambda q: q[0], reverse=True)
         tiles = []
         for score, img, gk, gb, pk, pbx, v in qual[:args.qualitative]:
@@ -286,8 +293,9 @@ def main():
             tiles.append(np.zeros_like(tiles[0]))
         rows = [np.hstack(tiles[i:i + 3]) for i in range(0, len(tiles), 3)]
         grid = np.vstack(rows)
-        cv2.imwrite(str(args.out / "v1_qualitative.jpg"), grid)
-        print(f"saved {args.out / 'v1_qualitative.jpg'}")
+        qual_path = args.out / f"v1_qualitative{suffix}.jpg"
+        cv2.imwrite(str(qual_path), grid)
+        print(f"saved {qual_path}")
     return 0
 
 

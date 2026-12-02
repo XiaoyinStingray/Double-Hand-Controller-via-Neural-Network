@@ -8,9 +8,12 @@ For each selected frame:
   * frames without a hand get an empty label (background)
 
 Outputs under --out:
-  train.txt / val.txt   image paths relative to data/
+  train.txt / val.txt / test.txt   image paths (absolute or relative)
   pose.yaml             path=data, names={0:hand}, kpt_shape=[21,3]
   stats.json
+
+By default all three splits are built.  Use --splits test to add the held-out
+official test labels without rebuilding train/val.
 
 The image files stay in data/frames; labels are written next to them, so
 Ultralytics finds <frame>.txt automatically.
@@ -52,8 +55,12 @@ def parse_args():
     p.add_argument("--out", type=Path, default=DATA / "pose")
     p.add_argument("--train-per-video", type=int, default=200)
     p.add_argument("--val-per-video", type=int, default=100)
+    p.add_argument("--test-per-video", type=int, default=100)
     p.add_argument("--max-train-videos", type=int, default=0)
     p.add_argument("--max-val-videos", type=int, default=0)
+    p.add_argument("--max-test-videos", type=int, default=0)
+    p.add_argument("--splits", default="train,val,test",
+                   help="comma-separated subset of train,val,test")
     p.add_argument("--pad", type=float, default=0.15)
     p.add_argument("--min-box", type=float, default=8.0)
     p.add_argument("--seed", type=int, default=0)
@@ -181,21 +188,46 @@ def main():
 
     meta = json.loads(META.read_text(encoding="utf-8"))
     splits = meta["splits"]
-    train_videos = splits["train"]["videos"]
-    val_videos = splits["val"]["videos"]
+    split_videos = {
+        "train": splits["train"]["videos"],
+        "val": splits["val"]["videos"],
+        "test": splits.get("test", {}).get("videos", []),
+    }
+    per_video = {
+        "train": args.train_per_video,
+        "val": args.val_per_video,
+        "test": args.test_per_video,
+    }
+    max_videos = {
+        "train": args.max_train_videos,
+        "val": args.max_val_videos,
+        "test": args.max_test_videos,
+    }
+    selected = [s.strip() for s in args.splits.split(",") if s.strip()]
+    unknown = sorted(set(selected) - set(split_videos))
+    if unknown:
+        raise SystemExit(f"unknown split(s): {unknown}")
+    if "test" in selected and not split_videos["test"]:
+        print("[warn] test split requested but meta.json has no test videos")
 
     manifest_by_video = defaultdict(list)
     with open(MANIFEST, encoding="utf-8") as f:
         for row in csv.DictReader(f):
             manifest_by_video[row["video"]].append(row)
     print(f"manifest videos {len(manifest_by_video)} | "
-          f"train {len(train_videos)} | val {len(val_videos)}")
+          f"train {len(split_videos['train'])} | "
+          f"val {len(split_videos['val'])} | "
+          f"test {len(split_videos['test'])}")
 
+    stats_path = args.out / "stats.json"
     stats = {}
-    build_split("train", train_videos, args.train_per_video,
-                args.max_train_videos, args, manifest_by_video, stats)
-    build_split("val", val_videos, args.val_per_video,
-                args.max_val_videos, args, manifest_by_video, stats)
+    if stats_path.exists():
+        stats = json.loads(stats_path.read_text(encoding="utf-8"))
+    for name in selected:
+        if not split_videos[name]:
+            continue
+        build_split(name, split_videos[name], per_video[name],
+                    max_videos[name], args, manifest_by_video, stats)
 
     yaml_data = {
         "path": DATA.as_posix(),
@@ -205,10 +237,12 @@ def main():
         "kpt_shape": [NUM_KPTS, 3],
         "flip_idx": list(range(NUM_KPTS)),
     }
+    if (args.out / "test.txt").exists():
+        yaml_data["test"] = f"{args.out.name}/test.txt"
     yaml_path = args.out / "pose.yaml"
     yaml_path.write_text(yaml.safe_dump(yaml_data, sort_keys=False),
                          encoding="utf-8")
-    (args.out / "stats.json").write_text(
+    stats_path.write_text(
         json.dumps(stats, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"yaml {yaml_path}")
     return 0

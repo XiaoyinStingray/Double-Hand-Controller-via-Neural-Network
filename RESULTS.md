@@ -1,6 +1,7 @@
 # 实验结果
 
-最后更新：2026-11-30。所有指标均为 IPN HandS 官方 val（test 封存）。
+最后更新：2026-12-02。val 用于模型选择；IPN HandS 官方 test 在模型冻结后评估一次，
+未参与调参。S2/S3 跨会话自采尚未采集，相关结论仍作为局限。
 
 ## 硬件
 
@@ -16,8 +17,8 @@
 | IPN HandS | 200 视频，50 人，801,476 帧，15 类（14 手势 + 非手势） |
 | 划分 | 148 train / 52 test（视频级）；训练时再从 train 划 133 / 15 做 train/val |
 | 类别分布 | NOG 32.8%，P1F 27.7%，P2F 28.1%，其余 11 类合计 11.4% |
-| 检测/姿态抽帧 | 10 fps（stride 3 on 30 fps），26,600 train / 1,500 val |
-| 序号分类窗口 | T=16，stride 2，399,287 个窗口 |
+| 检测/姿态抽帧 | 10 fps（stride 3 on 30 fps），26,600 train / 1,500 val / 5,200 test |
+| 序号分类窗口 | T=16，stride 2，399,287 train / 30,269 val / 105,962 test |
 
 ## V1：YOLO11n-pose
 
@@ -42,6 +43,19 @@
 | PCK@0.1 | 0.922 |
 | PCK@0.2 | 0.979 |
 | PCK@0.3 | 0.992 |
+
+### IPN test（模型冻结后评估一次）
+
+| 指标 | bbox | pose |
+| --- | ---: | ---: |
+| Precision | 0.984 | 0.933 |
+| Recall | 0.972 | 0.863 |
+| mAP50 | 0.992 | 0.877 |
+| mAP50-95 | 0.849 | 0.620 |
+
+test 共 5,200 图 / 4,719 只手；PCK 在 conf 0.01、IoU 0.5 下匹配 4,663 只
+（召回 0.988），PCK@0.1/0.2/0.3 分别为 0.942/0.984/0.995，平均归一化 RMSE 0.058。
+test 指标高于 val，说明 val 的 15 个视频划分偏保守；两者都保留在报告中。
 
 受控退化（同一 val，PCK 条件于匹配手）：
 
@@ -79,6 +93,18 @@ ONNX 导出与 CPU 延迟脚本：`python scripts/export_pose_onnx.py`。本机�
 | Transformer | 286 K | 0.891 | 0.622 | 0.867 | 0.583 |
 | **GRU** | 510 K | **0.900** | **0.642** | **0.864** | **0.591** |
 
+### 模型对比（test，GT / MediaPipe）
+
+| 模型 | test acc | test macro-F1 | MP test acc | MP test macro-F1 |
+| --- | ---: | ---: | ---: | ---: |
+| MLP-frame | 0.776 | 0.488 | 0.733 | 0.446 |
+| TCN | 0.849 | 0.574 | 0.823 | 0.546 |
+| Transformer | 0.864 | 0.585 | 0.845 | 0.563 |
+| **GRU** | **0.875** | **0.601** | **0.848** | **0.579** |
+
+test 共 105,962 个窗口。四个模型的排序与 val 一致，GRU 仍最好；test
+macro-F1 比 val 低约 0.04，符合“val 只有 15 个视频”的预期。
+
 ### 连续评估（min_len 20，smooth 9）
 
 | 模型 | conf | precision | recall | micro-F1 | FP/分钟 |
@@ -88,6 +114,17 @@ ONNX 导出与 CPU 延迟脚本：`python scripts/export_pose_onnx.py`。本机�
 | Transformer | 0.4 | 0.713 | 0.668 | 0.689 | 3.02 |
 | **GRU** | 0.3 | 0.760 | 0.694 | **0.726** | 2.46 |
 | **GRU** | 0.4 | 0.837 | 0.623 | 0.714 | **1.36** |
+
+test 连续评估（GRU，test 共 212,681 帧 / 118.2 分钟）：
+
+| 模型 | conf | precision | recall | micro-F1 | FP/分钟 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **GRU** | 0.3 | 0.683 | 0.631 | 0.656 | 3.42 |
+| **GRU** | 0.4 | 0.770 | 0.583 | **0.663** | **2.03** |
+| Transformer | 0.3 | 0.649 | 0.634 | 0.642 | 4.00 |
+
+test 上 conf 0.4 的 micro-F1 反而略高于 0.3，说明 test 的片段边界和类别分布
+与 val 不同；实时层仍采用较高阈值以压低误触发。
 
 ### ONNX（batch=1，CPU，200 次）
 
@@ -107,6 +144,10 @@ S1：15 类 × 15 次 = 225 段，640×480/30 fps；reps 1–13 训练（195 段
 | S1 fine-tuned（repeat 10，15 epoch） | **0.470** | **0.462** | 0.622 |
 
 S1 微调显著改善自采域，但 IPN val 有小幅回退；更强 S1 权重（repeat 20）可把 IPN val 拉回 0.628，但 S1 held-out 降到 0.446。
+
+注意：S1 的 held-out 与训练集来自**同一会话**，只能作为本人摄像头域适应的
+in-domain upper bound，不等价于跨会话泛化。S2/S3 未采集，跨会话仍是本项目的
+主要局限；IPN 官方 test 提供了跨受试者证据，但不能替代跨会话自采测试。
 
 ## 复现
 
@@ -138,11 +179,24 @@ python scripts/build_pose_dataset.py --out data/pose
 python scripts/train_pose.py --data data/pose/pose.yaml --epochs 100 --batch 16
 python scripts/export_pose_onnx.py
 
+# IPN 官方 test（模型冻结后只跑一次）
+python scripts/build_pose_dataset.py --out data/pose --splits test
+python scripts/export_pose_bundle.py --skip-tar
+python scripts/eval_pose.py --split test --out runs/eval/pose_test
+python scripts/analysis/v1_pose_metrics.py --split test --tag test \
+    --conf 0.01 --qualitative 0 --out docs/report/figures
+python scripts/eval_gesture.py --checkpoint runs/gesture_gru/best.pt \
+    --data data/gesture --split test --out runs/eval/gru_gt_test
+python scripts/eval_continuous.py --preds runs/eval/gru_gt_test/preds.npz \
+    --data data/gesture --split test --min-len 20 --smooth 9 --conf 0.3 \
+    --out runs/eval/gru_gt_test_cont03
+
 # 报告图表/离线分析（输出到 docs/report/figures，本地忽略）
 python scripts/analysis/v1_pose_metrics.py
 python scripts/analysis/v1_robustness.py
 python scripts/analysis/v1_training.py
 python scripts/analysis/v2_figures.py
+python scripts/analysis/v2_test_compare.py
 python scripts/analysis/s1_figures.py
 python scripts/analysis/ui_figures.py
 ```
@@ -153,4 +207,5 @@ python scripts/analysis/ui_figures.py
 - 4 个 IPN 视频的 AVI 流有损坏，10 fps 抽帧尾部少 3–4 帧，已单独标记，不影响关键点序列。
 - IPN HandS 的 MediaPipe Hands 文件在 Google Drive 已 404，改用 MP Holistic 的 hand_landmarks 作为噪声基线。
 - 实时系统：V0 规则鼠标约 30 FPS；V1+V2 摄像头约 27–30 FPS，处理阶段 p50 10.8 ms（无手）/18.7 ms（曲棍球）。规则鼠标、hybrid、校准和三个演示已实现，交互说明见 README。
-- S1 自采数据已采集并用于同会话域适应；S2/S3 跨会话与最终测试、端到端浏览器任务和游戏得分尚未纳入本表；test split 保持封存。
+- S1 自采数据已采集并用于同会话域适应；S2/S3 跨会话未采集，端到端浏览器任务和游戏得分尚未纳入本表。
+- IPN test 已在模型冻结后评估一次，未用于调参；test 的 V1/V2/连续指标见上文。

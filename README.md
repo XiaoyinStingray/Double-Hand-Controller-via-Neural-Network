@@ -3,8 +3,9 @@
 《深度学习实践》大作业，进阶题 1：基于目标检测的手势操控。
 
 用摄像头实时检测手部、识别手势，单手控制鼠标，双手控制小游戏：
-空气曲棍球、3D 操控台和切水果。目前完成 V0 规则鼠标、V1 手部检测/关键点、
-V2 手势分类、V1+V2 实时管线；自采数据微调和最终部署还在做。
+空气曲棍球、3D 操控台和切水果。已完成 V0 规则鼠标、V1 手部检测/关键点、
+V2 手势分类、V1+V2 实时管线、S1 自采域适应、ONNX 导出、5 点校准和双手鼠标；
+IPN 官方 test 已在模型冻结后评估一次。
 
 ## 目标管线
 
@@ -20,14 +21,30 @@ V2 手势分类、V1+V2 实时管线；自采数据微调和最终部署还在�
 | 模块 | 数据 | 指标 |
 | --- | --- | --- |
 | V1 手部检测 | IPN HandS val，1500 图 / 1318 只手 | bbox mAP50 0.979，mAP50-95 0.822 |
-| V1 关键点 | 同上 | pose mAP50 0.824，mAP50-95 0.578 |
+| V1 关键点 | 同上 | pose mAP50 0.824，mAP50-95 0.578；PCK@0.2 0.979 |
+| V1 手部检测/关键点 | IPN HandS test，5200 图 / 4719 只手 | bbox mAP50 0.992；pose mAP50 0.877；PCK@0.2 0.984 |
 | V1 检测延迟 | 640，4060 | PyTorch p50 11.8 / p95 19.7 ms；ONNX CPU 21.0 / 22.2 ms |
-| V2 手势分类（GRU） | IPN HandS，30 fps 关键点 | GT macro-F1 0.642，MediaPipe 0.591 |
+| V2 手势分类（GRU） | IPN HandS val，30 fps 关键点 | GT macro-F1 0.642，MediaPipe 0.591 |
+| V2 手势分类（GRU） | IPN HandS test，105,962 窗 | GT macro-F1 0.601，MediaPipe 0.579 |
 | V2 连续评估（GRU） | val，smooth 9 / min_len 20 | micro-F1 0.726，误触发 2.46 次/分钟 |
+| V2 连续评估（GRU） | test，smooth 9 / min_len 20 | micro-F1 0.656（conf 0.3）/ 0.663（conf 0.4） |
 | V0 规则鼠标 | 本机摄像头 640×480 | 约 30 FPS（单独运行） |
 | GRU ONNX | batch=1，CPU | 0.38 ms |
 
 更完整的模型对比、GT→MediaPipe 掉点、连续指标和复现命令见 [`RESULTS.md`](RESULTS.md)。
+
+## 验收对照
+
+| 验收要求 | 本项目实现 | 证据 |
+| --- | --- | --- |
+| 摄像头实时采集 | 30 FPS 采集 + V1+V2 实时管线 | `scripts/v1v2_live.py`，演示视频 |
+| 目标检测识别手势 | YOLO11n-pose 手框/21 点 + GRU 时序分类 | `RESULTS.md` 的 V1/V2 val/test 表 |
+| 手势指令操控 | 单手鼠标、双手鼠标、三个双手游戏 | `README` 运行说明，端到端任务页 |
+| 部署推理 | 检测器/GRU ONNX 导出与 CPU 延迟 | `scripts/export_*_onnx.py`，`RESULTS.md` 延迟表 |
+| 本人演示 Demo | 90--120 s 演示视频 | 随课程报告附件提交 |
+| 文档 | LaTeX 实验报告 | 随课程报告附件提交 |
+
+代码和可复现结果在仓库；报告 PDF 与演示视频作为课程附件提交，避免把大文件放进 git。
 
 ## 目录
 
@@ -186,6 +203,12 @@ start apps\browser_task.html
 python scripts/train_gesture.py --model gru --epochs 40
 python scripts/eval_gesture.py --checkpoint runs/gesture_gru/best.pt --data data/gesture --split val
 python scripts/eval_continuous.py --preds runs/eval/gru_gt_val/preds.npz --data data/gesture --split val
+
+# 官方 test（模型冻结后只跑一次）
+python scripts/build_pose_dataset.py --out data/pose --splits test
+python scripts/eval_pose.py --split test
+python scripts/eval_gesture.py --checkpoint runs/gesture_gru/best.pt --data data/gesture --split test
+python scripts/eval_continuous.py --preds runs/eval/gru_gt_test/preds.npz --data data/gesture --split test
 ```
 
 检测器 ONNX 导出与 CPU 延迟：
@@ -198,13 +221,13 @@ V1 训练命令和集群脚本见 `scripts/cluster/`。
 
 ## 已知问题
 
-- V1 在 IPN（第三人称、他人拍摄）上训练，本人摄像头存在域差；自采数据微调尚未完成。
+- V1 在 IPN（第三人称、他人拍摄）上训练，本人摄像头存在域差；S1 同会话域适应已完成，但 S2/S3 跨会话未采集，跨会话泛化仍缺证据。
 - V2 的 15 类是 IPN 手势，不含“捏合/开掌/握拳”；鼠标点击/滚轮目前用几何规则，属于 hybrid 方案。
 - 手心/手背朝向相反时，关键点语义可能镜像；跟踪能压位置抖动，压不了语义。
 - 5 点校准已实现；校准文件是本机生成的 `configs/calibration.json`（已忽略），换摄像头/分辨率/显示缩放后需重标。
 - 演示模式约 27 FPS，快速动作仍有一到两帧延迟；切水果用短时前瞻补偿。
 - 双手演示丢手时会暂停并提示，不会自动退出；按 `r` 重开、`g` 回鼠标。
-- test split 尚未使用，所有指标均为 val。
+- IPN test 已在模型冻结后评估一次（未用于调参）；S1 结果仍是同一会话 held-out，不能当作跨会话测试。
 
 ## 许可
 
