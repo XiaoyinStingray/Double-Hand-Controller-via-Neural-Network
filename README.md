@@ -92,7 +92,7 @@ python scripts/build_pose_dataset.py
 
 `ffmpeg` 建议放在 `tools/ffmpeg/`（已忽略），或在 `PATH` 中。
 
-自采（本机摄像头，写入 `data/self/`，不入库；S1 训练 / S2 验证 / S3 封存）：
+自采（本机摄像头，写入 `data/self/`，不入库；S1 已完成，S2/S3 未采集，报告中作为局限）：
 
 ```bash
 python scripts/record_self.py --session S1
