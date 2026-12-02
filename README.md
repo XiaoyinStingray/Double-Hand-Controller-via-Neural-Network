@@ -187,7 +187,15 @@ start apps\browser_task.html
 ```
 
 完成 5 个目标、1 次拖拽、滚动到底部后，右下方会显示总耗时，并可下载 CSV。
-建议重复 10 次，统计成功率、完成时间和误操作。
+页面顶部可选择“手控/鼠标”和“第几次”；建议手控 10 次、鼠标 10 次，CSV 以
+`e2e_<condition>_<trial>_*.csv` 命名。把 CSV 放到 `runs/eval/e2e/` 后运行：
+
+```bash
+python scripts/summarize_e2e.py --csv-dir runs/eval/e2e
+```
+
+会输出 `summary.json`、`summary.md`、`summary.tex` 和报告图 `e2e_results.pdf`，
+统计成功率、完成时间、误点击、失败拖拽和重复点击。
 
 `--game` 是 `--demo hockey` 的别名。带 `--mouse` 时双手张开 0.6 s 进入演示；
 不带 `--mouse` 时启动即进入。握拳 1.0 s 退出，`g` 手动切换，`r` 重置当前

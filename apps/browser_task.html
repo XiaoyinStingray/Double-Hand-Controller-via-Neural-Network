@@ -38,12 +38,24 @@
   .btn { padding:10px 18px; border-radius:8px; border:1px solid var(--accent);
          background:var(--accent); color:#fff; font-size:14px; cursor:pointer; }
   .btn.ghost { background:#fff; color:var(--accent); }
+  .meta { display:flex; align-items:center; gap:6px; color:var(--muted);
+          font-size:13px; }
+  .meta select, .meta input { font:inherit; padding:4px 6px; border:1px solid var(--line);
+          border-radius:6px; background:#fff; color:var(--ink); }
+  .meta input { width:52px; }
 </style>
 </head>
 <body>
 <header>
   <h1>手势鼠标端到端任务</h1>
   <span id="status">按 Start 开始；完成 5 个目标、1 次拖拽、滚动到底部</span>
+  <label class="meta">条件
+    <select id="condition">
+      <option value="hand">手控</option>
+      <option value="mouse">鼠标</option>
+    </select>
+  </label>
+  <label class="meta">第 <input id="trial" type="number" min="1" value="1"> 次</label>
   <button id="start" class="btn">Start</button>
   <button id="reset" class="btn ghost">Reset</button>
 </header>
@@ -87,6 +99,8 @@
   const startBtn = document.getElementById('start');
   const resetBtn = document.getElementById('reset');
   const dlBtn = document.getElementById('download');
+  const conditionEl = document.getElementById('condition');
+  const trialEl = document.getElementById('trial');
   const statusEl = document.getElementById('status');
   const progressEl = document.getElementById('progress');
   const logEl = document.getElementById('log');
@@ -96,10 +110,20 @@
   let events = [];
   let clicked = new Set();
   let dragged = false, scrolled = false;
+  let condition = 'hand', trial = 1;
+
+  function counts() {
+    return {
+      misclicks: events.filter(e => e.type === 'misclick').length,
+      failed_drops: events.filter(e => e.type === 'failed_drop').length,
+      repeat_targets: events.filter(e => e.type === 'repeat_target').length,
+    };
+  }
 
   function log(type, extra = {}) {
     const ev = Object.assign({
-      type, t_ms: started ? +(performance.now() - t0).toFixed(1) : 0,
+      type, condition, trial,
+      t_ms: started ? +(performance.now() - t0).toFixed(1) : 0,
       x: extra.x ?? null, y: extra.y ?? null
     }, extra);
     events.push(ev);
@@ -116,31 +140,35 @@
     if (started && n === 5 && dragged && scrolled && !finished) {
       finished = true;
       const total = +(performance.now() - t0).toFixed(1);
-      log('complete', { total_ms: total });
+      log('complete', { total_ms: total, ...counts() });
       statusEl.textContent = `完成，用时 ${(total / 1000).toFixed(1)} s`;
     }
   }
 
   startBtn.addEventListener('click', (e) => {
     if (started) return;
+    condition = conditionEl.value;
+    trial = Math.max(1, parseInt(trialEl.value || '1', 10));
     started = true; t0 = performance.now();
     log('start', { x: e.clientX, y: e.clientY });
-    statusEl.textContent = '进行中…';
+    statusEl.textContent = `进行中（${condition === 'hand' ? '手控' : '鼠标'}，第 ${trial} 次）…`;
     update();
   });
 
   resetBtn.addEventListener('click', () => location.reload());
 
   dlBtn.addEventListener('click', () => {
-    const header = 'type,target,t_ms,total_ms,x,y,ok\n';
+    const header = 'condition,trial,type,target,t_ms,total_ms,x,y,ok,misclicks,failed_drops,repeat_targets\n';
     const rows = events.map(e => [
-      e.type, e.target ?? '', e.t_ms ?? '', e.total_ms ?? '',
-      e.x ?? '', e.y ?? '', e.ok === undefined ? '' : e.ok
+      e.condition ?? '', e.trial ?? '', e.type, e.target ?? '', e.t_ms ?? '',
+      e.total_ms ?? '', e.x ?? '', e.y ?? '',
+      e.ok === undefined ? '' : e.ok,
+      e.misclicks ?? '', e.failed_drops ?? '', e.repeat_targets ?? ''
     ].join(',')).join('\n');
     const blob = new Blob([header + rows], {type: 'text/csv;charset=utf-8'});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `e2e_${Date.now()}.csv`;
+    a.download = `e2e_${condition}_${trial}_${Date.now()}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   });
@@ -149,13 +177,26 @@
     btn.addEventListener('click', (e) => {
       if (!started) { statusEl.textContent = '先按 Start'; return; }
       const name = btn.dataset.target;
-      if (clicked.has(name)) return;
+      if (clicked.has(name)) {
+        log('repeat_target', { target: name, x: e.clientX, y: e.clientY, ok: false });
+        return;
+      }
       clicked.add(name);
       btn.classList.add('done');
       log('target', { target: name, x: e.clientX, y: e.clientY, ok: true });
       update();
     });
   });
+
+  // Any click that is not on a task control is an unintended click.
+  document.addEventListener('click', (e) => {
+    if (!started || finished) return;
+    const el = e.target.closest(
+      '.target, button, select, input, a, label, #drag-box, #drop-zone, #panel');
+    if (!el) {
+      log('misclick', { x: e.clientX, y: e.clientY, ok: false });
+    }
+  }, true);
 
   // pointer drag (works with native mouse-down / move / up)
   const box = document.getElementById('drag-box');
@@ -195,8 +236,10 @@
       zone.textContent = '已放置';
       log('drop', { x: e.clientX, y: e.clientY, ok: true });
       update();
+    } else if (over) {
+      log('drop_again', { x: e.clientX, y: e.clientY, ok: true });
     } else {
-      log('drop', { x: e.clientX, y: e.clientY, ok: false });
+      log('failed_drop', { x: e.clientX, y: e.clientY, ok: false });
     }
     zone.classList.remove('hot');
   });
@@ -211,8 +254,24 @@
     }
   }, {passive: true});
 
-  window.__e2e = { events: () => events, reset: () => { events=[]; started=false;
-    finished=false; clicked.clear(); dragged=false; scrolled=false; } };
+  function summary() {
+    return {
+      condition, trial, started, finished,
+      success: finished,
+      targets: clicked.size,
+      dragged, scrolled,
+      ...counts(),
+    };
+  }
+
+  window.__e2e = {
+    events: () => events,
+    summary,
+    reset: () => {
+      events = []; started = false; finished = false;
+      clicked.clear(); dragged = false; scrolled = false;
+    },
+  };
 })();
 </script>
 </body>
