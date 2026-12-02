@@ -28,6 +28,7 @@ IPN 官方 test 已在模型冻结后评估一次。
 | V2 手势分类（GRU） | IPN HandS test，105,962 窗 | GT macro-F1 0.601，MediaPipe 0.579 |
 | V2 连续评估（GRU） | val，smooth 9 / min_len 20 | micro-F1 0.726，误触发 2.46 次/分钟 |
 | V2 连续评估（GRU） | test，smooth 9 / min_len 20 | micro-F1 0.656（conf 0.3）/ 0.663（conf 0.4） |
+| S1 域适应（5 折） | 本人摄像头 225 段 | S1 macro-F1 0.086→0.443；IPN val 0.642→0.619 |
 | V0 规则鼠标 | 本机摄像头 640×480 | 约 30 FPS（单独运行） |
 | GRU ONNX | batch=1，CPU | 0.38 ms |
 
@@ -107,6 +108,14 @@ python scripts/train_gesture.py --data data/gesture \
     --extra-data data/self/gesture_s1 --init runs/gesture_gru/best.pt \
     --model gru --epochs 15 --lr 3e-4 --extra-repeat 10 --out runs/gesture_gru_s1
 ```
+
+5 折按重复次数交叉验证（报告主表）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\train_s1_folds.ps1
+```
+
+S2/S3 跨会话自采未采集，报告中作为局限；S1 的 held-out 只代表同一会话内的域适应。
 
 ## 运行
 

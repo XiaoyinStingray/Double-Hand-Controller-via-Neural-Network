@@ -134,16 +134,20 @@ test 上 conf 0.4 的 micro-F1 反而略高于 0.3，说明 test 的片段边界
 | Transformer | 1.20 MB | 2.4e-6 | 0.428 ms | 0.452 ms |
 | GRU | 2.04 MB | 1.7e-6 | 0.383 ms | 0.618 ms |
 
-### S1 自采域适应（同一会话 held-out，reps 14–15）
+### S1 自采域适应（同一会话，5 折按重复次数交叉验证）
 
-S1：15 类 × 15 次 = 225 段，640×480/30 fps；reps 1–13 训练（195 段、4,440 窗），reps 14–15 held-out（30 段、681 窗）。
+S1：15 类 × 15 次 = 225 段，640×480/30 fps。5 折每折留出 3 个 repetition
+（45 段、约 1,024 窗），其余 12 个（180 段、约 4,095 窗）训练；5 折均从同一
+IPN 预训练 GRU 初始化（repeat 10、15 epoch、lr 3e-4）。
 
 | 模型 | S1 acc | S1 macro-F1 | IPN val macro-F1 |
 | --- | ---: | ---: | ---: |
-| IPN-only | 0.157 | 0.111 | **0.642** |
-| S1 fine-tuned（repeat 10，15 epoch） | **0.470** | **0.462** | 0.622 |
+| IPN-only | 0.135±0.033 | 0.086±0.023 | **0.642** |
+| S1 fine-tuned | **0.442±0.018** | **0.443±0.026** | 0.619±0.001 |
 
-S1 微调显著改善自采域，但 IPN val 有小幅回退；更强 S1 权重（repeat 20）可把 IPN val 拉回 0.628，但 S1 held-out 降到 0.446。
+单次 reps 14–15 划分的结果为 IPN-only 0.157/0.111、微调 0.470/0.462，
+与 5 折中 fold 4（reps 13–15，macro-F1 0.450）一致。更强 S1 权重（repeat 20）
+可把 IPN val 拉回 0.628，但单次 held-out 降到 0.446。
 
 注意：S1 的 held-out 与训练集来自**同一会话**，只能作为本人摄像头域适应的
 in-domain upper bound，不等价于跨会话泛化。S2/S3 未采集，跨会话仍是本项目的
@@ -174,6 +178,9 @@ python scripts/eval_gesture.py --checkpoint runs/gesture_gru_s1_holdout/best.pt 
     --data data/self/gesture_s1_val --split val \
     --out runs/eval/gru_s1_val_ft
 
+# S1 5 折按重复次数交叉验证（报告主表）
+powershell -ExecutionPolicy Bypass -File scripts\train_s1_folds.ps1
+
 # 检测/姿态
 python scripts/build_pose_dataset.py --out data/pose
 python scripts/train_pose.py --data data/pose/pose.yaml --epochs 100 --batch 16
@@ -198,6 +205,7 @@ python scripts/analysis/v1_training.py
 python scripts/analysis/v2_figures.py
 python scripts/analysis/v2_test_compare.py
 python scripts/analysis/s1_figures.py
+python scripts/analysis/s1_folds_figure.py
 python scripts/analysis/ui_figures.py
 ```
 
