@@ -46,7 +46,7 @@ switch ($Mode) {
         $mouseArgs = "--mouse --two-hand-mouse --calibration $Calibration --click-sensitivity easy --preview-scale 0.62"
     }
     default {
-        $mouseArgs = "--demo $Mode"
+        $mouseArgs = "--demo $Mode --preview-scale 1.5"
     }
 }
 
