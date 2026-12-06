@@ -1,69 +1,74 @@
-# 手势控制的鼠标与双手小游戏
+# 基于目标检测与关键点序列的手势操控系统
 
-《深度学习实践》大作业，进阶题 1：基于目标检测的手势操控。
+《深度学习实践》课程大作业 · 进阶题 1：基于目标检测的手势操控  
+赵俊宇 · PB24061271 · 中国科学技术大学信息科学技术学院
 
-用摄像头实时检测手部、识别手势，单手控制鼠标，双手控制小游戏：
-空气曲棍球、3D 操控台和切水果。已完成 V0 规则鼠标、V1 手部检测/关键点、
-V2 手势分类、V1+V2 实时管线、S1 自采域适应、ONNX 导出、5 点校准和双手鼠标；
-IPN 官方 test 已在模型冻结后评估一次。
+用普通摄像头实时检测手部、估计 21 个关键点、识别时序手势，进而完成
+**单手鼠标控制**、**双手鼠标** 和 **三个双手交互演示**（空气曲棍球、3D 操控、切水果）。
+系统覆盖检测、跟踪、序列分类、交互控制和端侧部署的完整链路，并在 IPN HandS
+官方 val / test 上给出检测、姿态、分类、连续评估和延迟指标。
 
-## 目标管线
+---
 
-```
-摄像头 → YOLO11n-pose（手框 + 21 关键点）→ IoU 跟踪
-       → 关键点特征 / 滑窗 → GRU 手势分类
-       → 几何规则（指向/捏合/滚轮/握拳）
-       → 鼠标控制 / 双手游戏
-```
+## 项目亮点
 
-## 目前结果
+- **两阶段感知**：YOLO11n-pose 同时输出手框和 21 个关键点，IoU 跟踪维持多手身份；
+  GRU 对 $T=16$ 的关键点序列做 15 类手势分类。检测负责“手在哪”，序列模型负责“在做什么”。
+- **语义 + 几何混合交互**：IPN 手势类别不含“捏合/开掌/握拳”，因此点击、拖拽、滚轮、
+  急停由几何规则完成，挥手/缩放等语义交给 GRU；精度和低延迟兼得。
+- **单手/双手统一管线**：同一套检测、跟踪、特征和分类管线驱动 OS 鼠标、双手鼠标和三个游戏；
+  固定“定位手/点击手”，丢手只暂停、不自动退出，降低误操作。
+- **完整量化评测**：val 用于模型选择，IPN 官方 test 在模型冻结后只评估一次；
+  另有 GT→MediaPipe 掉点、受控退化、S1 5 折域适应、ONNX 延迟和实时 FPS。
+- **端侧可部署**：检测器和 GRU 均导出 ONNX，给出 PyTorch CUDA 与 ONNX CPU 的 p50/p95
+  延迟，提供无 GPU 环境的回退路径。
 
-| 模块 | 数据 | 指标 |
+### 主要结果
+
+| 任务 | 数据 | 指标 |
 | --- | --- | --- |
-| V1 手部检测 | IPN HandS val，1500 图 / 1318 只手 | bbox mAP50 0.979，mAP50-95 0.822 |
-| V1 关键点 | 同上 | pose mAP50 0.824，mAP50-95 0.578；PCK@0.2 0.979 |
-| V1 手部检测/关键点 | IPN HandS test，5200 图 / 4719 只手 | bbox mAP50 0.992；pose mAP50 0.877；PCK@0.2 0.984 |
-| V1 检测延迟 | 640，4060 | PyTorch p50 11.8 / p95 19.7 ms；ONNX CPU 21.0 / 22.2 ms |
-| V2 手势分类（GRU） | IPN HandS val，30 fps 关键点 | GT macro-F1 0.642，MediaPipe 0.591 |
-| V2 手势分类（GRU） | IPN HandS test，105,962 窗 | GT macro-F1 0.601，MediaPipe 0.579 |
-| V2 连续评估（GRU） | val，smooth 9 / min_len 20 | micro-F1 0.726，误触发 2.46 次/分钟 |
-| V2 连续评估（GRU） | test，smooth 9 / min_len 20 | micro-F1 0.656（conf 0.3）/ 0.663（conf 0.4） |
-| S1 域适应（5 折） | 本人摄像头 225 段 | S1 macro-F1 0.086→0.443；IPN val 0.642→0.619 |
-| V0 规则鼠标 | 本机摄像头 640×480 | 约 30 FPS（单独运行） |
-| GRU ONNX | batch=1，CPU | 0.38 ms |
+| V1 手部检测 | IPN HandS val，1,500 图 / 1,318 只手 | bbox mAP50 **0.979**，mAP50-95 0.822 |
+| V1 姿态 | 同上 | pose mAP50 **0.824**，PCK@0.2 **0.979** |
+| V1 检测/姿态 | IPN HandS test，5,200 图 / 4,719 只手 | bbox mAP50 **0.992**，pose mAP50 **0.877**，PCK@0.2 **0.984** |
+| V2 手势分类（GRU） | val，30,269 窗 | macro-F1 **0.642**（GT）/ **0.591**（MediaPipe） |
+| V2 手势分类（GRU） | test，105,962 窗 | macro-F1 **0.601**（GT）/ **0.579**（MediaPipe） |
+| V2 连续评估（GRU） | val，smooth 9 / min_len 20 | micro-F1 **0.726**，误触发 2.46 次/分钟 |
+| V2 连续评估（GRU） | test，smooth 9 / min_len 20 | micro-F1 **0.656**（conf 0.3）/ **0.663**（conf 0.4） |
+| S1 域适应（5 折） | 本人摄像头 225 段 | S1 macro-F1 **0.086→0.443**；IPN val 0.642→0.619 |
+| 实时系统 | RTX 4060 Laptop | 单手约 30 FPS，双手演示 24–27 FPS |
+| 端侧 | ONNX CPU | V1 21.0 ms，GRU 0.38 ms |
 
-更完整的模型对比、GT→MediaPipe 掉点、连续指标和复现命令见 [`RESULTS.md`](RESULTS.md)。
+更完整的模型对比、逐类指标、GT→MediaPipe 掉点、鲁棒性和复现命令见
+[`RESULTS.md`](RESULTS.md)。
 
-## 验收对照
+---
 
-| 验收要求 | 本项目实现 | 证据 |
-| --- | --- | --- |
-| 摄像头实时采集 | 30 FPS 采集 + V1+V2 实时管线 | `scripts/v1v2_live.py`，演示视频 |
-| 目标检测识别手势 | YOLO11n-pose 手框/21 点 + GRU 时序分类 | `RESULTS.md` 的 V1/V2 val/test 表 |
-| 手势指令操控 | 单手鼠标、双手鼠标、三个双手游戏 | `README` 运行说明，演示视频 |
-| 部署推理 | 检测器/GRU ONNX 导出与 CPU 延迟 | `scripts/export_*_onnx.py`，`RESULTS.md` 延迟表 |
-| 本人演示 Demo | 90--120 s 演示视频 | 随课程报告附件提交 |
-| 文档 | LaTeX 实验报告 | 随课程报告附件提交 |
+## 系统架构
 
-代码和可复现结果在仓库；报告 PDF 与演示视频作为课程附件提交，避免把大文件放进 git。
-
-## 目录
-
-```
-src/
-  datasets/   IPN HandS 关键点、滑窗数据集
-  models/     GRU / Transformer / TCN / MLP
-  tracking/   IoU 跟踪 + EMA
-  control/    光标映射、One-Euro、鼠标动作
-  app/        双手演示：空气曲棍球、3D 操控、切水果
-scripts/      数据下载、抽帧、标签转换、训练、评估、预览、集群
+```mermaid
+flowchart LR
+    cam[Camera<br/>640×480 @30fps] --> det[YOLO11n-pose<br/>bbox + 21 keypoints]
+    det --> trk[IoU tracker<br/>EMA + ID recovery]
+    trk --> feat[Feature builder<br/>wrist-normalize + velocity<br/>T=16 sliding window]
+    feat --> gru[BiGRU<br/>15 gesture classes]
+    gru --> hybrid[Hybrid layer<br/>semantics + geometry]
+    det --> hybrid
+    hybrid --> mouse[OS mouse<br/>cursor / click / drag / scroll]
+    hybrid --> demo[Two-hand demos<br/>hockey / 3D / fruit]
+    cal[5-point homography] --> mouse
 ```
 
-数据和模型权重不进仓库。
+**为什么分两阶段？** 单帧检测无法区分“指向”“点击”“挥动”等动态手势；
+纯关键点序列又缺少显式的目标检测环节。YOLO-pose 负责手在哪里，GRU 负责在做什么，
+几何层负责需要精确、低延迟的连续控制。
 
-## 环境
+---
 
-Python 3.9 + torch 2.3.0 (cu121)。Windows 本地：
+## 快速开始
+
+### 1. 环境
+
+Python 3.9 + PyTorch 2.3.0 (cu121)。Windows 本地：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\setup_env.ps1
@@ -71,16 +76,19 @@ conda activate hand
 python scripts/check_env.py --require-app
 ```
 
-Linux 训练：
+Linux 训练环境：
 
 ```bash
 bash scripts/setup_env.sh hand
 ```
 
-## 数据
+### 2. 数据
 
-- [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/)：200 段视频、50 人、13 类手势，CC BY 4.0
-- [IPN HandS](https://github.com/GibranBenitez/IPN-hand/blob/master/README_HandS.md)：逐帧人工校正 21 点关键点 + 时序标注
+使用 [IPN Hand](https://gibranbenitez.github.io/IPN_Hand/) 和
+[IPN HandS](https://github.com/GibranBenitez/IPN-hand/blob/master/README_HandS.md)：
+
+- IPN Hand：200 段 640×480 @30fps 视频，50 人，13 类手势，CC BY 4.0；
+- IPN HandS：逐帧人工校正的 21 点关键点 + 时序标注，官方 148/52 视频划分。
 
 ```bash
 python scripts/download_data.py
@@ -90,34 +98,104 @@ python scripts/build_gesture_dataset.py
 python scripts/build_pose_dataset.py
 ```
 
-`ffmpeg` 建议放在 `tools/ffmpeg/`（已忽略），或在 `PATH` 中。
+数据和模型权重不进入仓库；`ffmpeg` 建议放在 `tools/ffmpeg/` 或加入 `PATH`。
 
-自采（本机摄像头，写入 `data/self/`，不入库；S1 已完成，S2 本次采集，S3 视时间）：
+### 3. 校准与运行
 
-```bash
-python scripts/record_self.py --session S1
-```
-
-多显示器用 `--list-monitors` 选屏，再加 `--monitor N`。
-
-录完后的提取与微调：
+先做 5 点校准（推荐）：
 
 ```bash
-python scripts/build_self_dataset.py --session S1 --out data/self/gesture_s1
-python scripts/train_gesture.py --data data/gesture \
-    --extra-data data/self/gesture_s1 --init runs/gesture_gru/best.pt \
-    --model gru --epochs 15 --lr 3e-4 --extra-repeat 10 --out runs/gesture_gru_s1
+python scripts/calibrate.py --monitor 1
+python scripts/v1v2_live.py --mouse --dry-run --calibration configs/calibration.json
 ```
 
-5 折按重复次数交叉验证（报告主表）：
+单手鼠标（食指指向移动光标，拇指-食指捏合点击，开掌滚动，握拳暂停）：
+
+```bash
+python scripts/v1v2_live.py --mouse --calibration configs/calibration.json \
+    --click-sensitivity easy --preview-scale 0.62
+```
+
+双手鼠标（一只手定位、另一只手点击）：
+
+```bash
+python scripts/v1v2_live.py --mouse --two-hand-mouse --calibration configs/calibration.json \
+    --click-sensitivity easy --preview-scale 0.62
+```
+
+三个双手演示：
+
+```bash
+python scripts/v1v2_live.py --demo hockey    # 空气曲棍球
+python scripts/v1v2_live.py --demo 3d        # 3D 操控
+python scripts/v1v2_live.py --demo fruit     # 切水果
+```
+
+演示中双手张开 0.6 s 进入，握拳 1.0 s 退出；`g` 手动切换，`r` 重置，`q` 退出。
+点击阈值可用 `--click-sensitivity easy|normal|strict` 调整；摄像头窗口太大用
+`--preview-scale 0.6`。
+
+### 4. 录制演示
+
+一条命令录“屏幕 + 摄像头预览”（不需要 OBS）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode single -Seconds 120
+powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode twohand -Seconds 120
+powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode hockey -Seconds 90
+```
+
+脚本会启动手势程序、打开真实浏览器、倒数 5 秒后录整个桌面；摄像头预览窗口留在角落，
+画面和手会一起录进去。只录相机叠加层可用 `v1v2_live.py --record demo.mp4`。
+
+---
+
+## 训练与评估
+
+### V2 手势分类
+
+```bash
+python scripts/train_gesture.py --model gru --epochs 40
+python scripts/eval_gesture.py --checkpoint runs/gesture_gru/best.pt \
+    --data data/gesture --split val
+python scripts/eval_continuous.py --preds runs/eval/gru_gt_val/preds.npz \
+    --data data/gesture --split val --min-len 20 --smooth 9 --conf 0.3
+```
+
+对照模型包括 MLP-frame、TCN、Transformer 和 GRU；GRU 在 val/test 上 macro-F1 均最高。
+
+### V1 检测与姿态
+
+```bash
+python scripts/build_pose_dataset.py --out data/pose
+python scripts/train_pose.py --data data/pose/pose.yaml --epochs 100 --batch 16
+python scripts/export_pose_onnx.py
+```
+
+V1 训练使用 2080Ti、100 epoch、640 输入、batch 16、AMP；本地 `model.val` 可复现集群结果。
+
+### 官方 test（一次性）
+
+模型和超参冻结后只评估一次，未用于调参：
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts\eval_test_all.ps1
+```
+
+该脚本覆盖 V1 bbox/pose/PCK、V2 四个模型、GT/MediaPipe 和连续评估。
+
+### S1 自采域适应
+
+S1 采用 5 折按重复次数交叉验证，避免单次划分方差：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\train_s1_folds.ps1
 ```
 
-S2 用于跨会话验证（本次采集）；S3 视时间决定是否封存。S1 的 held-out 只代表同一会话内的域适应。
+结果：IPN-only 在 S1 held-out 上 macro-F1 `0.086±0.023`，S1 微调后
+`0.443±0.026`；IPN val 从 0.642 降到 `0.619±0.001`。
 
-S2 录完后的跨会话评估：
+### S2 跨会话验证
 
 ```bash
 python scripts/build_self_dataset.py --session S2 --split-name val \
@@ -125,162 +203,45 @@ python scripts/build_self_dataset.py --session S2 --split-name val \
 python scripts/eval_cross_session.py --data data/self/gesture_s2 --tag s2
 ```
 
-会同时评估 IPN-only、S1 full 和 5 折 S1 模型，输出
-`runs/eval/cross_s2/summary.md`、`summary.tex` 和 `docs/report/figures/s2_domain.pdf`。
+会同时评估 IPN-only、S1 full 和 5 折 S1 模型，输出跨会话表和图。
 
-## 运行
+---
 
-规则鼠标（先 dry-run，确认手势后再实际控制）：
+## 项目结构
 
-```bash
-python scripts/v0_handmouse.py --dry-run
-python scripts/v0_handmouse.py
+```text
+src/
+  datasets/   IPN HandS 关键点、滑窗数据集
+  models/     GRU / Transformer / TCN / MLP
+  tracking/   IoU 跟踪 + EMA + ID 回收
+  control/    光标映射、One-Euro、鼠标动作、双手鼠标
+  features/   85 维关键点特征与几何规则
+  app/        空气曲棍球、3D 操控、切水果
+scripts/      数据、训练、评估、校准、实时管线、演示录制
+  analysis/   报告图表与离线分析
+  cluster/    PBS / 集群训练脚本
 ```
 
-V1 手部检测/关键点预览：
+---
 
-```bash
-python scripts/preview_pose.py
-```
+## 已知局限
 
-V1+V2 实时管线（YOLO-pose → 跟踪 → GRU，再接几何鼠标）：
+- V1/V2 在 IPN 第三人称视频上训练，本人摄像头存在距离、光照、背景和手型差异；
+  S1 同会话域适应有效，跨会话泛化仍需 S2/S3 数据。
+- IPN 的 15 类手势不含“捏合/开掌/握拳”，鼠标点击/滚轮由几何规则完成，属于 hybrid 方案。
+- 手心/手背朝向相反时关键点语义可能镜像；跟踪能压位置抖动，压不了语义。
+- 动态手势（C1F/C2F、挥动）F1 明显低于静态类，27 FPS 下的时序分辨率和关键点噪声是主因。
+- TensorRT/ORT-GPU 未纳入本轮实验，ONNX CPU 作为无 GPU 回退。
+- IPN test 在模型冻结后只评估一次；S1 结果仍是同一会话 held-out，不能当作跨会话测试。
 
-```bash
-python scripts/v1v2_live.py --mouse --dry-run   # 先 dry-run
-python scripts/v1v2_live.py --mouse             # 实际控制鼠标
-python scripts/v1v2_live.py --demo hockey --mouse   # 双手空气曲棍球
-python scripts/v1v2_live.py --demo 3d --mouse       # 双手 3D 操控
-python scripts/v1v2_live.py --demo fruit --mouse    # 双手切水果
-```
+---
 
-双手鼠标（一只手定位、一只手点按）：
+## 数据与许可
 
-```bash
-python scripts/v1v2_live.py --mouse --two-hand-mouse --dry-run
-python scripts/v1v2_live.py --mouse --two-hand-mouse --calibration configs\calibration.json
-```
+代码使用 MIT License，见 [`LICENSE`](LICENSE)。  
+IPN Hand / IPN HandS 数据遵循 CC BY 4.0，使用时请引用：
 
-默认**右手定位、左手点击**：定位手食指指向前方移动光标；点击手拇指-食指捏合 =
-左键，拇指-中指捏合 = 右键，按住左键捏合并移动定位手 = 拖拽。定位手张开 = 滚轮，
-握拳 = 暂停。`--point-side left` 可交换。双手鼠标模式下自动进 demo 关闭，用 `g` 进。
-点击阈值：`--click-sensitivity easy`（更松）/ `strict`（更紧）；单手也可手动调
-`--raw-pinch-enter 0.48 --raw-pinch-exit 0.58`。摄像头窗口太大用
-`--preview-scale 0.6`。E2E 页面只是统计工具；演示视频用真实浏览器，不需要录它。
+- G. Benitez-Garcia et al., *IPN Hand: A Video Dataset and Benchmark for Real-Time Continuous Hand Gesture Recognition*, ICPR 2021.
+- G. Benitez-Garcia et al., *IPN HandS: manually corrected 21-keypoint landmarks and temporal annotations*.
 
-5 点校准（推荐先做）：
-
-```bash
-python scripts/calibrate.py
-python scripts/v1v2_live.py --mouse --dry-run --calibration configs/calibration.json
-```
-
-全屏显示**镜像相机预览 + 5 个目标点**。用食指指向绿色点，确认画面里的
-`FINGERTIP` 标记跟随你的手指，按 **空格** 采集（保持约 0.8 s，进度条走完）。
-节奏完全由你控制；`r` 重做当前点，`Esc/q` 取消。
-
-多显示器：
-
-```bash
-python scripts/calibrate.py --list-monitors
-python scripts/calibrate.py --monitor 1   # 按上面列表的编号
-```
-
-默认 `--monitor auto` 选**当前鼠标所在的显示器**；窗口会无边框地放到该屏。
-校准文件会记录显示器位置和尺寸，之后 `--calibration` 的鼠标会直接控制这块屏，
-不需要再传显示器参数。重投影误差建议 < 80 px，否则重标。换摄像头、分辨率或显示缩放后需要重新校准。
-
-离线跑视频（不接摄像头）：
-
-```bash
-python scripts/v1v2_live.py --source path/to/video.avi --demo 3d --headless
-```
-
-一键录“屏幕 + 摄像头预览”（推荐，不需要 OBS）：
-
-```powershell
-# 单手鼠标 + 真实浏览器，录 120 s
-powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode single -Seconds 120
-
-# 双手鼠标
-powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode twohand -Seconds 120
-
-# 游戏：hockey / 3d / fruit
-powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode hockey -Seconds 90
-```
-
-脚本会启动手势程序、打开真实浏览器、倒数 5 秒后录整个桌面；摄像头预览窗口
-必须留在角落，这样画面和手会一起录进去。录制期间最小化终端，结束后自动停止。
-
-只录“相机 + 叠加层”（不含桌面）：
-
-```bash
-python scripts/v1v2_live.py --demo 3d --record demo_3d.mp4
-python scripts/v1v2_live.py --source path/to/video.avi --demo fruit --headless --record demo_fruit.mp4
-```
-
-端到端任务页（可选，未纳入最终统计；演示视频用真实浏览器）：
-
-```powershell
-start apps\browser_task.html
-# 或者一键启动手势鼠标 + 任务页：
-powershell -ExecutionPolicy Bypass -File scripts\start_e2e.ps1 -Mode hand
-# 鼠标基线：
-powershell -ExecutionPolicy Bypass -File scripts\start_e2e.ps1 -Mode mouse
-```
-
-完成 5 个目标、1 次拖拽、滚动到底部后，右下方会显示总耗时，并可下载 CSV。
-页面顶部可选择“手控/鼠标”和“第几次”；如果以后要做正式统计，建议手控 10 次、
-鼠标 10 次，CSV 以 `e2e_<condition>_<trial>_*.csv` 命名，放到
-`runs/eval/e2e/` 后运行 `python scripts/summarize_e2e.py --csv-dir runs/eval/e2e`。
-最终报告**未纳入**这组 10$\times$2 统计；演示视频用真实浏览器完成，任务页和脚本
-只作为后续复现工具保留。
-
-`--game` 是 `--demo hockey` 的别名。带 `--mouse` 时双手张开 0.6 s 进入演示；
-不带 `--mouse` 时启动即进入。握拳 1.0 s 退出，`g` 手动切换，`r` 重置当前
-演示，`q` 退出。演示中丢手只暂停并提示，不会自动切回鼠标。
-
-- 空气曲棍球：掌心控制挡板，先到 3 分；挡板速度会给冰球加力。
-- 3D 操控：单手捏合旋转，双手捏合移动/缩放，松手保留惯性。
-- 切水果：食指快速划过水果，连击加分；炸弹扣命，5 条命、60 s 一轮。
-
-训练 / 评估：
-
-```bash
-python scripts/train_gesture.py --model gru --epochs 40
-python scripts/eval_gesture.py --checkpoint runs/gesture_gru/best.pt --data data/gesture --split val
-python scripts/eval_continuous.py --preds runs/eval/gru_gt_val/preds.npz --data data/gesture --split val
-
-# 官方 test（模型冻结后只跑一次）
-python scripts/build_pose_dataset.py --out data/pose --splits test
-python scripts/eval_pose.py --split test
-python scripts/eval_gesture.py --checkpoint runs/gesture_gru/best.pt --data data/gesture --split test
-python scripts/eval_continuous.py --preds runs/eval/gru_gt_test/preds.npz --data data/gesture --split test
-```
-
-一键复现全部 test 指标（V1 + 四个 V2 模型 + 连续评估）：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\eval_test_all.ps1
-```
-
-检测器 ONNX 导出与 CPU 延迟：
-
-```bash
-python scripts/export_pose_onnx.py
-```
-
-V1 训练命令和集群脚本见 `scripts/cluster/`。
-
-## 已知问题
-
-- V1 在 IPN（第三人称、他人拍摄）上训练，本人摄像头存在域差；S1 同会话域适应已完成；S2 用于跨会话验证，S3 视时间决定是否封存。
-- V2 的 15 类是 IPN 手势，不含“捏合/开掌/握拳”；鼠标点击/滚轮目前用几何规则，属于 hybrid 方案。
-- 手心/手背朝向相反时，关键点语义可能镜像；跟踪能压位置抖动，压不了语义。
-- 5 点校准已实现；校准文件是本机生成的 `configs/calibration.json`（已忽略），换摄像头/分辨率/显示缩放后需重标。
-- 演示模式约 27 FPS，快速动作仍有一到两帧延迟；切水果用短时前瞻补偿。
-- 双手演示丢手时会暂停并提示，不会自动退出；按 `r` 重开、`g` 回鼠标。
-- IPN test 已在模型冻结后评估一次（未用于调参）；S1 结果仍是同一会话 held-out，不能当作跨会话测试。
-
-## 许可
-
-代码 MIT。IPN Hand / IPN HandS 数据遵循 CC BY 4.0，引用见论文。
+模型、数据和自采视频不进入仓库；报告 PDF 与演示视频作为课程附件提交。
