@@ -78,8 +78,54 @@ def write_card(name: str, body: str):
     print(f"saved {out}")
 
 
-def title_card(hand_img: Path):
-    img = data_uri(hand_img)
+def hand_svg() -> str:
+    """A restrained 21-keypoint hand diagram in the accent colour."""
+    pts = [
+        (0.00, 0.00),
+        (-0.28, 0.12), (-0.46, 0.32), (-0.58, 0.52), (-0.66, 0.70),
+        (-0.26, 0.58), (-0.28, 0.93), (-0.29, 1.16), (-0.30, 1.36),
+        (0.00, 0.64), (0.00, 1.05), (0.00, 1.31), (0.00, 1.54),
+        (0.24, 0.60), (0.27, 0.97), (0.29, 1.20), (0.30, 1.38),
+        (0.45, 0.50), (0.50, 0.80), (0.53, 0.98), (0.55, 1.14),
+    ]
+    links = [(0, 1), (1, 2), (2, 3), (3, 4),
+             (0, 5), (5, 6), (6, 7), (7, 8),
+             (5, 9), (9, 10), (10, 11), (11, 12),
+             (9, 13), (13, 14), (14, 15), (15, 16),
+             (13, 17), (17, 18), (18, 19), (19, 20),
+             (0, 17)]
+    w, h = 520, 700
+    xmin, xmax = -0.78, 0.68
+    ymin, ymax = -0.10, 1.64
+
+    def xy(p):
+        x = (p[0] - xmin) / (xmax - xmin) * w
+        # flip vertically: wrist at the bottom, fingertips up
+        y = h - (p[1] - ymin) / (ymax - ymin) * h
+        return x, y
+
+    lines = "".join(
+        f'<line x1="{xy(pts[a])[0]:.1f}" y1="{xy(pts[a])[1]:.1f}" '
+        f'x2="{xy(pts[b])[0]:.1f}" y2="{xy(pts[b])[1]:.1f}"/>'
+        for a, b in links)
+    dots = "".join(
+        f'<circle cx="{xy(p)[0]:.1f}" cy="{xy(p)[1]:.1f}" r="{5 if i == 0 else 3.2}"/>'
+        for i, p in enumerate(pts))
+    tips = {4: "T", 8: "I", 12: "M", 16: "R", 20: "P"}
+    labels = "".join(
+        f'<text x="{xy(pts[i])[0] + 13:.1f}" y="{xy(pts[i])[1] + 5:.1f}">{t}</text>'
+        for i, t in tips.items())
+    return f"""
+    <svg width="{w}" height="{h}" viewBox="0 0 {w} {h}"
+         xmlns="http://www.w3.org/2000/svg">
+      <g stroke="{ACCENT}" stroke-width="2.0" stroke-linecap="round"
+         stroke-linejoin="round" opacity="0.92">{lines}</g>
+      <g fill="{PAPER}" stroke="{ACCENT}" stroke-width="2.0">{dots}</g>
+      <g fill="{MUTED}" font-family="Consolas, monospace" font-size="15">{labels}</g>
+    </svg>"""
+
+
+def title_card():
     body = f"""
     <div class="card">
       <div class="thin"></div>
@@ -87,15 +133,20 @@ def title_card(hand_img: Path):
       <div class="serif" style="font-size:88px; line-height:1.22; margin-top:46px;
            width:1050px;">手势控制的鼠标<br>与双手小游戏</div>
       <div class="rule"></div>
-      <div style="font-size:36px; color:{MUTED}; line-height:1.5; width:980px;">
-        YOLO11n-pose 关键点检测 · BiGRU 时序手势分类 · 几何与语义混合交互
+      <div style="font-size:38px; color:{MUTED}; line-height:1.55; width:980px;">
+        一台摄像头，一只或两只手。
       </div>
-      <div style="margin-top:44px; font-size:27px; color:{MUTED};">
-        单手鼠标 · 双手鼠标 · 空气曲棍球 · 3D 操控 · 切水果
+      <div style="margin-top:26px; font-size:30px; color:{MUTED}; width:980px;
+           line-height:1.6;">
+        YOLO11n-pose 负责找手，BiGRU 负责认手势，几何规则负责点击和滚动。
       </div>
-      <div class="panel">
-        <img src="{img}">
-        <div class="cap">S1 自采 · 单手 P1F · 640×480 / 30 fps</div>
+      <div style="margin-top:58px; font-size:25px; color:{MUTED};">
+        单手鼠标、双手鼠标，以及三个小游戏。
+      </div>
+      <div style="position:absolute; right:150px; top:220px; width:540px;">
+        {hand_svg()}
+        <div style="text-align:center; font-size:21px; color:{MUTED};
+             letter-spacing:1px;">21 个关键点</div>
       </div>
       <div class="footer">赵俊宇 · PB24061271 · 中国科学技术大学信息科学技术学院</div>
     </div>"""
@@ -107,22 +158,21 @@ def intro_card(num: str, title: str, sub: str, image: Path, note: str):
     body = f"""
     <div class="card">
       <div class="thin"></div>
-      <div class="kicker">PART {num} / 05</div>
-      <div class="serif" style="font-size:208px; line-height:1; color:{ACCENT};
-           margin-top:32px;">{num}</div>
-      <div class="serif" style="font-size:84px; line-height:1.2; margin-top:6px;
+      <div class="kicker">{num} / 05</div>
+      <div class="serif" style="font-size:178px; line-height:1; color:{ACCENT};
+           margin-top:38px;">{num}</div>
+      <div class="serif" style="font-size:82px; line-height:1.2; margin-top:8px;
            width:980px;">{title}</div>
       <div class="rule"></div>
-      <div style="font-size:31px; color:{MUTED}; line-height:1.65; width:960px;">
+      <div style="font-size:36px; color:{MUTED}; line-height:1.65; width:960px;">
         {sub}
       </div>
-      <div style="position:absolute; left:132px; bottom:160px; font-size:23px;
+      <div style="position:absolute; left:132px; bottom:150px; font-size:22px;
            color:{MUTED};">{note}</div>
       <div class="panel" style="top:220px;">
         <img src="{img}" style="height:520px;">
-        <div class="cap">{title} · 真实运行画面</div>
+        <div class="cap">{title}</div>
       </div>
-      <div class="footer">基于目标检测与关键点序列的手势操控系统</div>
     </div>"""
     write_card(f"demo_intro_{num}", body)
 
@@ -149,11 +199,12 @@ def metrics_card():
     body = f"""
     <div class="card">
       <div class="thin"></div>
-      <div class="kicker">SUMMARY</div>
-      <div class="serif" style="font-size:76px; margin-top:28px;">主要结果</div>
+      <div class="kicker">结果</div>
+      <div class="serif" style="font-size:76px; margin-top:28px;">几组数字</div>
       <div class="rule"></div>
       <div style="width:1650px;">{''.join(html_rows)}</div>
-      <div class="footer">IPN HandS val / test · RTX 4060 Laptop · 自采 S1 同一会话</div>
+      <div class="footer">IPN HandS · RTX 4060 Laptop<br>
+        val 用于调参，test 只跑一次；自采 S1 为同一会话 held-out。</div>
     </div>"""
     write_card("demo_metrics", body)
 
@@ -162,27 +213,22 @@ def main():
     FIG.mkdir(parents=True, exist_ok=True)
     CARDS.mkdir(parents=True, exist_ok=True)
 
-    hand = grab(ROOT / "data" / "self" / "S1" / "P1F" / "S1_P1F_001.mp4", 1.2)
-    hand = hand[0:480, 140:520]
-    hand_path = CARDS / "hand.png"
-    cv2.imwrite(str(hand_path), hand)
-
     clips = {
         "01": ("demo_edit_single.mp4", 30.0, "单手鼠标",
-               "食指指向移动光标；拇指-食指捏合点击，按住并移动进入拖拽；张开手掌滚动，握拳暂停。",
-               "实时手势鼠标 · 640×480 · 约 30 FPS"),
-        "02": ("demo_edit_twohand_v2.mp4", 30.0, "双手鼠标",
-               "一只手负责定位，另一只手拇指-食指捏合为左键、拇指-中指捏合为右键；按住左键移动定位手完成拖拽。",
-               "双手协同 · 固定定位手/点击手 · 安全释放"),
+               "食指指向哪里，光标就到哪里。捏一下是点击，按住再移动就是拖拽。",
+               "单手 · 640×480 · 约 30 FPS"),
+        "02": ("demo_edit_twohand_full.mp4", 30.0, "双手鼠标",
+               "一只手负责移动，另一只手负责点按。拇指和食指捏是左键，拇指和中指捏是右键。",
+               "双手分工，互不抢光标"),
         "03": ("demo_edit_hockey.mp4", 20.0, "空气曲棍球",
-               "左右手掌心分别控制两个挡板，挡板速度会给冰球加力；先到 3 分，展示双手 2D 连续控制。",
-               "双挡板 · 碰撞与比分 · 双手连续控制"),
+               "手掌就是挡板。手往哪边移，挡板就往哪边走，球撞上来会被弹回去。",
+               "先到 3 分"),
         "04": ("demo_edit_3d.mp4", 25.0, "3D 操控",
-               "单手捏合旋转低多边形球体，双手捏合平移/缩放，松手保留惯性；展示捏合手势与双手协同。",
-               "旋转 / 平移 / 缩放 · 松手惯性"),
+               "捏住转一转，球就跟着转；两只手一起捏，可以缩放和移动。",
+               "松手后还有一点惯性"),
         "05": ("demo_edit_fruit.mp4", 15.0, "切水果",
-               "食指指尖轨迹作为刀锋，快速划过水果得分；短时前瞻补偿 27 FPS 的显示延迟，炸弹扣命。",
-               "指尖轨迹 · 连击计分 · 短时前瞻"),
+               "食指划过水果就算切中，连续切有连击；碰到炸弹会扣命。",
+               "60 秒一轮 · 5 条命"),
     }
     for num, (file, sec, title, sub, note) in clips.items():
         frame = grab(ROOT / file, sec)
@@ -190,7 +236,7 @@ def main():
         cv2.imwrite(str(path), frame)
         intro_card(num, title, sub, path, note)
 
-    title_card(hand_path)
+    title_card()
     metrics_card()
     print("done")
 

@@ -4,7 +4,7 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\edit_demo.ps1 -Mode hockey
 
 param(
-    [ValidateSet("single", "twohand", "hockey", "3d", "fruit")]
+    [ValidateSet("single", "twohand", "twohandfull", "hockey", "3d", "fruit")]
     [string]$Mode = "single",
     [string]$Out = ""
 )
@@ -33,6 +33,16 @@ switch ($Mode) {
                   "[0:v]crop=620:300:1940:0,scale=480:-1[cam];[bg][cam]overlay=W-w-20:20[v]"
         $extra = @("-ss", "10", "-t", "75")
     }
+    "twohandfull" {
+        # Keep the whole browser frame; enlarge the camera inset so the hands
+        # are clearly visible without re-recording.
+        $inputFile = "demo_full_twohand_v2.mp4"
+        $filter = "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease," +
+                  "pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0xf4efe5[bg];" +
+                  "[0:v]crop=620:300:1940:0,scale=700:-2[cam];" +
+                  "[bg][cam]overlay=W-w-20:20[v]"
+        $extra = @("-ss", "10", "-t", "70")
+    }
     default {
         $inputFile = "demo_full_$Mode.mp4"
         $filter = "crop=975:755:0:0,scale=1280:-2"
@@ -50,7 +60,7 @@ $args = @("-y", "-v", "warning") + $extra + @(
     "-pix_fmt", "yuv420p", "-movflags", "+faststart",
     "-an", $Out
 )
-if ($Mode -eq "single" -or $Mode -eq "twohand") {
+if ($Mode -eq "single" -or $Mode -eq "twohand" -or $Mode -eq "twohandfull") {
     # filter_complex is used; -filter_complex is already in $args
 } else {
     # replace the graph form with a simple -vf for game clips

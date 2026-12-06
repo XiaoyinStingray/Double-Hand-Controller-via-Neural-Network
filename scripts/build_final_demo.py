@@ -11,19 +11,23 @@ FIG = ROOT / "docs" / "report" / "figures"
 
 
 def main():
-    # (label, file, duration, start, is_card)
+    # Full browser frame + enlarged camera inset (no bad crop).
+    twohand = ROOT / "demo_edit_twohand_full.mp4"
+
+    # (label, file, duration, start, is_card); ends are trimmed before the
+    # last few seconds where VSCode/PowerShell is closed on camera.
     clips = [
         ("title", FIG / "demo_title.png", 6, 0, True),
         ("intro01", FIG / "demo_intro_01.png", 4, 0, True),
-        ("single", ROOT / "demo_edit_single.mp4", 55, 20, False),
+        ("single", ROOT / "demo_edit_single.mp4", 50, 20, False),
         ("intro02", FIG / "demo_intro_02.png", 4, 0, True),
-        ("twohand", ROOT / "demo_edit_twohand_v2.mp4", 60, 15, False),
+        ("twohand", twohand, 70, 0, False),
         ("intro03", FIG / "demo_intro_03.png", 4, 0, True),
-        ("hockey", ROOT / "demo_edit_hockey.mp4", 33, 8, False),
+        ("hockey", ROOT / "demo_edit_hockey.mp4", 30, 8, False),
         ("intro04", FIG / "demo_intro_04.png", 4, 0, True),
-        ("3d", ROOT / "demo_edit_3d.mp4", 48, 8, False),
+        ("3d", ROOT / "demo_edit_3d.mp4", 45, 8, False),
         ("intro05", FIG / "demo_intro_05.png", 4, 0, True),
-        ("fruit", ROOT / "demo_edit_fruit.mp4", 28, 8, False),
+        ("fruit", ROOT / "demo_edit_fruit.mp4", 25, 8, False),
         ("metrics", FIG / "demo_metrics.png", 8, 0, True),
     ]
     for name, path, _, _, _ in clips:

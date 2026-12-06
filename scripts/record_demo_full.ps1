@@ -43,7 +43,7 @@ switch ($Mode) {
         $mouseArgs = "--mouse --calibration $Calibration --click-sensitivity easy --preview-scale 0.62"
     }
     "twohand" {
-        $mouseArgs = "--mouse --two-hand-mouse --calibration $Calibration --click-sensitivity easy --preview-scale 0.62"
+        $mouseArgs = "--mouse --two-hand-mouse --calibration $Calibration --click-sensitivity easy --preview-scale 0.90"
     }
     default {
         $mouseArgs = "--demo $Mode --preview-scale 1.5"
@@ -62,6 +62,9 @@ if ($Mode -eq "single" -or $Mode -eq "twohand") {
 
 Write-Host ""
 Write-Host "请把浏览器放到全屏，把摄像头预览窗口放到右下角。"
+if ($Mode -eq "twohand") {
+    Write-Host "双手模式：坐远一点，确认两只手都在摄像头画面里，别只露半只手。"
+}
 Write-Host "倒数 5 秒后开始录制 ${Seconds}s；录制期间请最小化本终端（Win+下）。"
 for ($i = 5; $i -gt 0; $i--) {
     Write-Host "  $i..."
