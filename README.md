@@ -152,6 +152,16 @@ powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode hock
 脚本会启动手势程序、打开真实浏览器、倒数 5 秒后录整个桌面；摄像头预览窗口留在角落，
 画面和手会一起录进去。只录相机叠加层可用 `v1v2_live.py --record demo.mp4`。
 
+录完后可裁掉终端/IDE 并生成最终演示（标题卡 + 单手/双手 + 三个游戏 + 指标卡）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\edit_demo.ps1 -Mode single
+python scripts\make_demo_cards.py
+python scripts\build_final_demo.py
+```
+
+输出 `demo_final_draft.mp4`（约 114 s，1920×1080）。
+
 ---
 
 ## 训练与评估
