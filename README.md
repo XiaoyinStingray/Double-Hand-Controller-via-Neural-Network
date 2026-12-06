@@ -92,7 +92,7 @@ python scripts/build_pose_dataset.py
 
 `ffmpeg` 建议放在 `tools/ffmpeg/`（已忽略），或在 `PATH` 中。
 
-自采（本机摄像头，写入 `data/self/`，不入库；S1 已完成，S2/S3 未采集，报告中作为局限）：
+自采（本机摄像头，写入 `data/self/`，不入库；S1 已完成，S2 本次采集，S3 视时间）：
 
 ```bash
 python scripts/record_self.py --session S1
@@ -115,7 +115,18 @@ python scripts/train_gesture.py --data data/gesture \
 powershell -ExecutionPolicy Bypass -File scripts\train_s1_folds.ps1
 ```
 
-S2/S3 跨会话自采未采集，报告中作为局限；S1 的 held-out 只代表同一会话内的域适应。
+S2 用于跨会话验证（本次采集）；S3 视时间决定是否封存。S1 的 held-out 只代表同一会话内的域适应。
+
+S2 录完后的跨会话评估：
+
+```bash
+python scripts/build_self_dataset.py --session S2 --split-name val \
+    --out data/self/gesture_s2
+python scripts/eval_cross_session.py --data data/self/gesture_s2 --tag s2
+```
+
+会同时评估 IPN-only、S1 full 和 5 折 S1 模型，输出
+`runs/eval/cross_s2/summary.md`、`summary.tex` 和 `docs/report/figures/s2_domain.pdf`。
 
 ## 运行
 
@@ -244,7 +255,7 @@ V1 训练命令和集群脚本见 `scripts/cluster/`。
 
 ## 已知问题
 
-- V1 在 IPN（第三人称、他人拍摄）上训练，本人摄像头存在域差；S1 同会话域适应已完成，但 S2/S3 跨会话未采集，跨会话泛化仍缺证据。
+- V1 在 IPN（第三人称、他人拍摄）上训练，本人摄像头存在域差；S1 同会话域适应已完成；S2 用于跨会话验证，S3 视时间决定是否封存。
 - V2 的 15 类是 IPN 手势，不含“捏合/开掌/握拳”；鼠标点击/滚轮目前用几何规则，属于 hybrid 方案。
 - 手心/手背朝向相反时，关键点语义可能镜像；跟踪能压位置抖动，压不了语义。
 - 5 点校准已实现；校准文件是本机生成的 `configs/calibration.json`（已忽略），换摄像头/分辨率/显示缩放后需重标。
