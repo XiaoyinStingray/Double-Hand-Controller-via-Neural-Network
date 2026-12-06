@@ -23,14 +23,14 @@ if (-not $Out) { $Out = "demo_edit_$Mode.mp4" }
 switch ($Mode) {
     "single" {
         $inputFile = "demo_full_single_v2.mp4"
-        $filter = "[0:v]crop=1660:1560:900:0,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[bg];" +
+        $filter = "[0:v]crop=1660:1560:900:0,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0xf4efe5[bg];" +
                   "[0:v]crop=430:330:0:0,scale=480:-1[cam];[bg][cam]overlay=20:20[v]"
         $extra = @("-ss", "15", "-t", "75")
     }
     "twohand" {
-        $inputFile = "demo_full_twohand.mp4"
-        $filter = "[0:v]crop=1500:1260:1000:300,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[bg];" +
-                  "[0:v]crop=430:330:0:0,scale=480:-1[cam];[bg][cam]overlay=20:20[v]"
+        $inputFile = "demo_full_twohand_v2.mp4"
+        $filter = "[0:v]crop=1640:1120:300:60,scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0xf4efe5[bg];" +
+                  "[0:v]crop=620:300:1940:0,scale=480:-1[cam];[bg][cam]overlay=W-w-20:20[v]"
         $extra = @("-ss", "10", "-t", "75")
     }
     default {
