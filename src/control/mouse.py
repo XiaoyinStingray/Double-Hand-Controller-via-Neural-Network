@@ -132,9 +132,10 @@ class MouseController:
 
     def _click(self) -> None:
         if self.dry_run:
-            print("[dry] CLICK")
+            print("[dry] CLICK", flush=True)
         elif _pyautogui is not None:
             _pyautogui.click()
+            print("CLICK", flush=True)
 
     def _down(self) -> None:
         if self.dry_run:

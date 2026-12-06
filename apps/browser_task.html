@@ -71,6 +71,12 @@
   <code>python scripts\v1v2_live.py --mouse --calibration configs\calibration.json</code>，
   看到摄像头窗口后，用食指移动光标、捏合点击，再来操作本页。
   “鼠标（真实鼠标基线）”这一组直接用手边的真实鼠标操作，用来和手控对比。
+  <div style="margin-top:8px">
+    <button id="click-test" class="btn ghost" style="padding:6px 12px;font-size:13px">
+      左键测试（不计入任务）
+    </button>
+    <span id="click-test-count" style="margin-left:10px">已收到 0 次左键</span>
+  </div>
 </div>
 
 <main>
@@ -117,6 +123,9 @@
   const statusEl = document.getElementById('status');
   const progressEl = document.getElementById('progress');
   const logEl = document.getElementById('log');
+  const testBtn = document.getElementById('click-test');
+  const testCountEl = document.getElementById('click-test-count');
+  let testClicks = 0;
 
   let started = false, finished = false;
   let t0 = 0;
@@ -171,6 +180,11 @@
   });
 
   resetBtn.addEventListener('click', () => location.reload());
+
+  testBtn.addEventListener('click', () => {
+    testClicks += 1;
+    testCountEl.textContent = `已收到 ${testClicks} 次左键`;
+  });
 
   dlBtn.addEventListener('click', () => {
     const header = 'condition,trial,type,target,t_ms,total_ms,x,y,ok,misclicks,failed_drops,repeat_targets\n';

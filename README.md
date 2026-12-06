@@ -163,7 +163,9 @@ python scripts/v1v2_live.py --mouse --two-hand-mouse --calibration configs\calib
 默认**右手定位、左手点击**：定位手食指指向前方移动光标；点击手拇指-食指捏合 =
 左键，拇指-中指捏合 = 右键，按住左键捏合并移动定位手 = 拖拽。定位手张开 = 滚轮，
 握拳 = 暂停。`--point-side left` 可交换。双手鼠标模式下自动进 demo 关闭，用 `g` 进。
-触发太松/太紧：`--click-enter 0.25` / `--click-exit 0.35`。
+点击阈值：`--click-sensitivity easy`（更松）/ `strict`（更紧）；单手也可手动调
+`--raw-pinch-enter 0.48 --raw-pinch-exit 0.58`。摄像头窗口太大用
+`--preview-scale 0.6`。E2E 页面只是统计工具；演示视频用真实浏览器，不需要录它。
 
 5 点校准（推荐先做）：
 
@@ -200,10 +202,14 @@ python scripts/v1v2_live.py --demo 3d --record demo_3d.mp4
 python scripts/v1v2_live.py --source path/to/video.avi --demo fruit --headless --record demo_fruit.mp4
 ```
 
-端到端任务页（需要校准后的鼠标）：
+端到端任务页（需要校准后的鼠标；页面只是统计工具，不录进演示视频）：
 
 ```powershell
 start apps\browser_task.html
+# 或者一键启动手势鼠标 + 任务页：
+powershell -ExecutionPolicy Bypass -File scripts\start_e2e.ps1 -Mode hand
+# 鼠标基线：
+powershell -ExecutionPolicy Bypass -File scripts\start_e2e.ps1 -Mode mouse
 ```
 
 完成 5 个目标、1 次拖拽、滚动到底部后，右下方会显示总耗时，并可下载 CSV。

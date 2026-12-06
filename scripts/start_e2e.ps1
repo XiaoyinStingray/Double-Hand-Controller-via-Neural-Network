@@ -34,7 +34,7 @@ if ($Mode -eq "hand") {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
     Write-Host "启动手势鼠标窗口。看到摄像头后，用食指移动光标、捏合点击。"
-    $cmd = "Set-Location '$root'; & '$py' scripts\v1v2_live.py --mouse --calibration configs\calibration.json"
+    $cmd = "Set-Location '$root'; & '$py' scripts\v1v2_live.py --mouse --calibration configs\calibration.json --click-sensitivity easy --preview-scale 0.62"
     Start-Process powershell -ArgumentList @("-NoExit", "-Command", $cmd)
     Start-Sleep -Seconds 2
     Start-Process (Join-Path $root "apps\browser_task.html")

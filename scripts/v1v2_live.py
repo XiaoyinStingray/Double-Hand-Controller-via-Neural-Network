@@ -169,25 +169,30 @@ def main():
     p.add_argument("--scroll-expo", type=float, default=1.5)
     p.add_argument("--scroll-max-speed", type=float, default=72.0)
     p.add_argument("--scroll-invert", action="store_true")
-    p.add_argument("--pinch-latch", type=float, default=0.42)
-    p.add_argument("--pinch-unlatch", type=float, default=0.52)
+    p.add_argument("--pinch-latch", type=float, default=0.55)
+    p.add_argument("--pinch-unlatch", type=float, default=0.65)
     p.add_argument("--two-hand-mouse", action="store_true",
                    help="one hand points, the other clicks")
     p.add_argument("--point-side", choices=["left", "right"], default="right")
-    p.add_argument("--click-enter", type=float, default=0.22)
-    p.add_argument("--click-exit", type=float, default=0.32)
+    p.add_argument("--click-enter", type=float, default=0.40)
+    p.add_argument("--click-exit", type=float, default=0.52)
     p.add_argument("--click-sep", type=float, default=0.04)
-    p.add_argument("--drag-move", type=float, default=12.0)
+    p.add_argument("--drag-move", type=float, default=16.0)
     p.add_argument("--drag-gain", type=float, default=2.0)
-    p.add_argument("--raw-pinch-enter", type=float, default=0.22)
-    p.add_argument("--raw-pinch-exit", type=float, default=0.30)
+    p.add_argument("--raw-pinch-enter", type=float, default=0.40)
+    p.add_argument("--raw-pinch-exit", type=float, default=0.50)
     p.add_argument("--click-hold", type=float, default=0.04)
-    p.add_argument("--click-context", type=float, default=0.6)
+    p.add_argument("--click-context", type=float, default=0.8)
     p.add_argument("--pause-hold", type=float, default=0.4)
     p.add_argument("--resume-hold", type=float, default=0.8)
     p.add_argument("--cursor-source", choices=["tip", "mcp"], default="tip")
     p.add_argument("--stable-frames", type=int, default=3)
     p.add_argument("--min-hold", type=float, default=0.15)
+    p.add_argument("--click-sensitivity", choices=["strict", "normal", "easy"],
+                   default="normal",
+                   help="preset for click thresholds; easy is more forgiving")
+    p.add_argument("--preview-scale", type=float, default=1.0,
+                   help="scale the camera preview window (0.5 = half size)")
     # two-hand demo / mode switching
     p.add_argument("--game", action="store_true",
                    help="alias for --demo hockey")
@@ -204,6 +209,28 @@ def main():
     if args.demo is None and args.game:
         args.demo = "hockey"
     args.game = args.demo is not None
+
+    # A forgiving preset for demos / first-time use.  Explicit values passed
+    # after this preset are intentionally overridden; use normal for tuning.
+    if args.click_sensitivity == "easy":
+        args.raw_pinch_enter = max(args.raw_pinch_enter, 0.48)
+        args.raw_pinch_exit = max(args.raw_pinch_exit, 0.58)
+        args.click_enter = max(args.click_enter, 0.48)
+        args.click_exit = max(args.click_exit, 0.60)
+        args.click_sep = min(args.click_sep, 0.03)
+        args.pinch_latch = max(args.pinch_latch, 0.62)
+        args.pinch_unlatch = max(args.pinch_unlatch, 0.75)
+        args.click_context = max(args.click_context, 1.0)
+        args.drag_move = max(args.drag_move, 22.0)
+    elif args.click_sensitivity == "strict":
+        args.raw_pinch_enter = min(args.raw_pinch_enter, 0.32)
+        args.raw_pinch_exit = min(args.raw_pinch_exit, 0.42)
+        args.click_enter = min(args.click_enter, 0.32)
+        args.click_exit = min(args.click_exit, 0.44)
+        args.click_sep = max(args.click_sep, 0.05)
+        args.pinch_latch = min(args.pinch_latch, 0.45)
+        args.pinch_unlatch = min(args.pinch_unlatch, 0.55)
+        args.drag_move = min(args.drag_move, 12.0)
 
     if not args.model.exists():
         raise SystemExit(f"model not found: {args.model}")
@@ -346,6 +373,11 @@ def main():
     print(f"model {args.model.name} | gru {'on' if use_gru else 'off'} | T={T}")
     print(f"mouse {'on' if args.mouse else 'off'} | dry_run={args.dry_run} | "
           f"demo {args.demo or 'off'} | mode {mode}")
+    if args.mouse:
+        print(f"click sensitivity {args.click_sensitivity} | "
+              f"raw pinch {args.raw_pinch_enter:.2f}/{args.raw_pinch_exit:.2f} | "
+              f"click {args.click_enter:.2f}/{args.click_exit:.2f} | "
+              f"drag move {args.drag_move:.0f}px")
     try:
         while True:
             ok, frame = cap.read()
@@ -686,7 +718,12 @@ def main():
                             cv2.FONT_HERSHEY_SIMPLEX, 0.5, (200, 200, 200), 1)
                 if args.record is not None:
                     write_record(frame)
-                cv2.imshow("V1+V2 live", frame)
+                disp = frame
+                if args.preview_scale and abs(args.preview_scale - 1.0) > 1e-6:
+                    disp = cv2.resize(
+                        frame, None, fx=args.preview_scale, fy=args.preview_scale,
+                        interpolation=cv2.INTER_AREA)
+                cv2.imshow("V1+V2 live", disp)
                 key = cv2.waitKey(1) & 0xFF
                 if key in (27, ord("q")):
                     break
