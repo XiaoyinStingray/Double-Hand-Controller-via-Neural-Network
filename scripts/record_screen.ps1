@@ -27,7 +27,8 @@ for ($i = $Countdown; $i -gt 0; $i--) {
     Start-Sleep -Seconds 1
 }
 Write-Host "开始录制：$Out"
-Write-Host "演示结束后，在这个窗口按 q 停止。"
+Write-Host "提前停止：切回这个窗口按 q，等出现“已保存”再关窗口。"
+Write-Host "不要直接关闭终端或 Ctrl+C，否则 mp4 可能没有写完。"
 
 $args = @(
     "-y",

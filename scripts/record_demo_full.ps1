@@ -68,6 +68,8 @@ for ($i = 5; $i -gt 0; $i--) {
     Start-Sleep -Seconds 1
 }
 Write-Host "开始录制：$Out"
+Write-Host "需要提前停止：Alt+Tab 回这个终端，按 q，等出现“录制完成”再关窗口。"
+Write-Host "不要直接关终端或 Ctrl+C，否则 mp4 可能损坏。"
 & powershell -ExecutionPolicy Bypass -File scripts\record_screen.ps1 `
     -Out $Out -Duration $Seconds -Countdown 0
 Write-Host "录制完成：$Out"
