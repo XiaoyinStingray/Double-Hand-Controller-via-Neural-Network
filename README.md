@@ -195,7 +195,23 @@ python scripts/calibrate.py --monitor 1   # 按上面列表的编号
 python scripts/v1v2_live.py --source path/to/video.avi --demo 3d --headless
 ```
 
-录制演示视频（带叠加层）：
+一键录“屏幕 + 摄像头预览”（推荐，不需要 OBS）：
+
+```powershell
+# 单手鼠标 + 真实浏览器，录 120 s
+powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode single -Seconds 120
+
+# 双手鼠标
+powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode twohand -Seconds 120
+
+# 游戏：hockey / 3d / fruit
+powershell -ExecutionPolicy Bypass -File scripts\record_demo_full.ps1 -Mode hockey -Seconds 90
+```
+
+脚本会启动手势程序、打开真实浏览器、倒数 5 秒后录整个桌面；摄像头预览窗口
+必须留在角落，这样画面和手会一起录进去。录制期间最小化终端，结束后自动停止。
+
+只录“相机 + 叠加层”（不含桌面）：
 
 ```bash
 python scripts/v1v2_live.py --demo 3d --record demo_3d.mp4
