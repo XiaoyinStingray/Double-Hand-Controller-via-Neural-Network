@@ -40,7 +40,7 @@ IPN 官方 test 已在模型冻结后评估一次。
 | --- | --- | --- |
 | 摄像头实时采集 | 30 FPS 采集 + V1+V2 实时管线 | `scripts/v1v2_live.py`，演示视频 |
 | 目标检测识别手势 | YOLO11n-pose 手框/21 点 + GRU 时序分类 | `RESULTS.md` 的 V1/V2 val/test 表 |
-| 手势指令操控 | 单手鼠标、双手鼠标、三个双手游戏 | `README` 运行说明，端到端任务页 |
+| 手势指令操控 | 单手鼠标、双手鼠标、三个双手游戏 | `README` 运行说明，演示视频 |
 | 部署推理 | 检测器/GRU ONNX 导出与 CPU 延迟 | `scripts/export_*_onnx.py`，`RESULTS.md` 延迟表 |
 | 本人演示 Demo | 90--120 s 演示视频 | 随课程报告附件提交 |
 | 文档 | LaTeX 实验报告 | 随课程报告附件提交 |
@@ -202,7 +202,7 @@ python scripts/v1v2_live.py --demo 3d --record demo_3d.mp4
 python scripts/v1v2_live.py --source path/to/video.avi --demo fruit --headless --record demo_fruit.mp4
 ```
 
-端到端任务页（需要校准后的鼠标；页面只是统计工具，不录进演示视频）：
+端到端任务页（可选，未纳入最终统计；演示视频用真实浏览器）：
 
 ```powershell
 start apps\browser_task.html
@@ -213,15 +213,11 @@ powershell -ExecutionPolicy Bypass -File scripts\start_e2e.ps1 -Mode mouse
 ```
 
 完成 5 个目标、1 次拖拽、滚动到底部后，右下方会显示总耗时，并可下载 CSV。
-页面顶部可选择“手控/鼠标”和“第几次”；建议手控 10 次、鼠标 10 次，CSV 以
-`e2e_<condition>_<trial>_*.csv` 命名。把 CSV 放到 `runs/eval/e2e/` 后运行：
-
-```bash
-python scripts/summarize_e2e.py --csv-dir runs/eval/e2e
-```
-
-会输出 `summary.json`、`summary.md`、`summary.tex` 和报告图 `e2e_results.pdf`，
-统计成功率、完成时间、误点击、失败拖拽和重复点击。
+页面顶部可选择“手控/鼠标”和“第几次”；如果以后要做正式统计，建议手控 10 次、
+鼠标 10 次，CSV 以 `e2e_<condition>_<trial>_*.csv` 命名，放到
+`runs/eval/e2e/` 后运行 `python scripts/summarize_e2e.py --csv-dir runs/eval/e2e`。
+最终报告**未纳入**这组 10$\times$2 统计；演示视频用真实浏览器完成，任务页和脚本
+只作为后续复现工具保留。
 
 `--game` 是 `--demo hockey` 的别名。带 `--mouse` 时双手张开 0.6 s 进入演示；
 不带 `--mouse` 时启动即进入。握拳 1.0 s 退出，`g` 手动切换，`r` 重置当前
