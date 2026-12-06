@@ -215,5 +215,5 @@ python scripts/analysis/ui_figures.py
 - 4 个 IPN 视频的 AVI 流有损坏，10 fps 抽帧尾部少 3–4 帧，已单独标记，不影响关键点序列。
 - IPN HandS 的 MediaPipe Hands 文件在 Google Drive 已 404，改用 MP Holistic 的 hand_landmarks 作为噪声基线。
 - 实时系统：V0 规则鼠标约 30 FPS；V1+V2 摄像头约 27–30 FPS，处理阶段 p50 10.8 ms（无手）/18.7 ms（曲棍球）。规则鼠标、hybrid、校准和三个演示已实现，交互说明见 README。
-- S1 自采数据已采集并用于同会话域适应；S2/S3 跨会话未采集，端到端浏览器任务和游戏得分尚未纳入本表。
+- S1 自采数据已采集并用于同会话域适应；S2/S3 跨会话未采集，端到端统计和游戏得分尚未纳入本表。
 - IPN test 已在模型冻结后评估一次，未用于调参；test 的 V1/V2/连续指标见上文。
