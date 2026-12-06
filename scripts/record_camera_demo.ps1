@@ -17,6 +17,11 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 if (-not $Out) { $Out = "demo_cam_$Mode.mp4" }
 
+$py = "python"
+if ($env:CONDA_PREFIX -and (Test-Path (Join-Path $env:CONDA_PREFIX "python.exe"))) {
+    $py = Join-Path $env:CONDA_PREFIX "python.exe"
+}
+
 $args = @("scripts\v1v2_live.py", "--record", $Out)
 switch ($Mode) {
     "mouse" {
@@ -34,5 +39,5 @@ switch ($Mode) {
 
 Write-Host "录制相机叠加层：$Out"
 Write-Host "预览窗口里按 q 停止。"
-& python @args
+& $py @args
 Write-Host "已保存 $Out"
