@@ -43,6 +43,11 @@
   .meta select, .meta input { font:inherit; padding:4px 6px; border:1px solid var(--line);
           border-radius:6px; background:#fff; color:var(--ink); }
   .meta input { width:52px; }
+  .hint { max-width:880px; margin:14px auto 0; padding:10px 14px;
+          background:#fff9db; border:1px solid #f1d98a; border-radius:8px;
+          color:#5c4b00; font-size:13px; line-height:1.6; }
+  .hint code { background:#fff; padding:1px 5px; border-radius:4px;
+               font-family:Consolas,monospace; }
 </style>
 </head>
 <body>
@@ -51,14 +56,22 @@
   <span id="status">按 Start 开始；完成 5 个目标、1 次拖拽、滚动到底部</span>
   <label class="meta">条件
     <select id="condition">
-      <option value="hand">手控</option>
-      <option value="mouse">鼠标</option>
+      <option value="hand">手控（手势鼠标）</option>
+      <option value="mouse">鼠标（真实鼠标基线）</option>
     </select>
   </label>
   <label class="meta">第 <input id="trial" type="number" min="1" value="1"> 次</label>
   <button id="start" class="btn">Start</button>
   <button id="reset" class="btn ghost">Reset</button>
 </header>
+
+<div class="hint">
+  <b>这个页面只是任务页，不会打开摄像头。</b>
+  手控前先在另一个终端运行
+  <code>python scripts\v1v2_live.py --mouse --calibration configs\calibration.json</code>，
+  看到摄像头窗口后，用食指移动光标、捏合点击，再来操作本页。
+  “鼠标（真实鼠标基线）”这一组直接用手边的真实鼠标操作，用来和手控对比。
+</div>
 
 <main>
   <p>当前任务用于单次端到端评测。请用校准后的手势鼠标完成页面上所有标记项：
