@@ -28,8 +28,14 @@ sys.path.insert(0, str(ROOT))
 
 from src.control.screen import print_monitors, select_monitor  # noqa: E402
 
-FRACTIONS = [(0.50, 0.50), (0.10, 0.10), (0.90, 0.10),
-             (0.10, 0.90), (0.90, 0.90)]
+# Targets are shown inset so the user can point comfortably, but the four
+# outer targets are mapped to the *screen edges*.  This stretches the
+# comfortable pointing area to the full screen, so the cursor can reach the
+# taskbar / bottom edge without the hand leaving the camera view.
+DISPLAY_FRACTIONS = [(0.50, 0.50), (0.10, 0.10), (0.90, 0.10),
+                     (0.10, 0.90), (0.90, 0.90)]
+MAP_FRACTIONS = [(0.50, 0.50), (0.00, 0.00), (1.00, 0.00),
+                 (0.00, 1.00), (1.00, 1.00)]
 
 
 def place_borderless(name, left, top, width, height):
@@ -105,10 +111,11 @@ def compose(screen_w, screen_h, frame, tip, target, idx, phase, progress, note):
     title = "CALIBRATION" if idx is None else f"CALIBRATION {idx + 1}/5"
     cv2.putText(canvas, title, (screen_w // 2 - 190, 72),
                 cv2.FONT_HERSHEY_SIMPLEX, 1.0, (240, 240, 240), 2, cv2.LINE_AA)
-    sub = ("point at the green dot  |  SPACE to capture"
+    sub = ("point at the green dot  |  SPACE to capture  |  "
+           "inset dots map to screen edges"
            if phase == "aim" else "hold still...")
     if phase == "intro":
-        sub = "point at each dot with your index finger"
+        sub = "point at each dot with your index finger (inset dots -> full screen)"
     cv2.putText(canvas, sub, (screen_w // 2 - 310, 118),
                 cv2.FONT_HERSHEY_SIMPLEX, 0.7, (200, 200, 200), 1, cv2.LINE_AA)
 
@@ -232,8 +239,10 @@ def main():
         raise SystemExit("calibration cancelled")
 
     try:
-        for idx, (fx, fy) in enumerate(FRACTIONS):
+        for idx, ((fx, fy), (mx, my)) in enumerate(
+                zip(DISPLAY_FRACTIONS, MAP_FRACTIONS)):
             target = (int(fx * (screen_w - 1)), int(fy * (screen_h - 1)))
+            mapped = (int(mx * (screen_w - 1)), int(my * (screen_h - 1)))
             phase = "aim"
             samples = []
             capture_start = 0.0
@@ -261,10 +270,10 @@ def main():
                             pts = np.asarray(samples, dtype=np.float64)
                             med = np.median(pts, axis=0)
                             cam_pts.append(med.tolist())
-                            scr_pts.append([float(target[0]), float(target[1])])
+                            scr_pts.append([float(mapped[0]), float(mapped[1])])
                             print(f"point {idx + 1}: camera "
                                   f"({med[0]:.1f}, {med[1]:.1f}) "
-                                  f"screen {target}")
+                                  f"display {target} -> screen {mapped}")
                             break
 
                 progress = 0.0

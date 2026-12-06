@@ -109,6 +109,10 @@ python scripts/calibrate.py --monitor 1
 python scripts/v1v2_live.py --mouse --dry-run --calibration configs/calibration.json
 ```
 
+目标点显示在屏幕内侧，但四个外点会映射到**屏幕边缘**，所以手不用伸到摄像头画面外
+也能碰到任务栏和屏幕底部。用食指指向绿色点、确认 `FINGERTIP` 跟随，按空格采集；
+`r` 重做当前点，`Esc/q` 取消。换摄像头、分辨率或显示缩放后需要重标。
+
 单手鼠标（食指指向移动光标，拇指-食指捏合点击，开掌滚动，握拳暂停）：
 
 ```bash
