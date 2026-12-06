@@ -160,7 +160,7 @@ python scripts\make_demo_cards.py
 python scripts\build_final_demo.py
 ```
 
-输出 `demo_final_4min.mp4`（约 4 分 18 秒，1920×1080），包含标题页、5 个 4 s
+输出 `demo_final_4min.mp4`（约 4 分 14 秒，1920×1080），包含标题页、5 个 4 s
 分段介绍页、单手/双手鼠标、三个游戏和指标页。介绍页用 HTML/CSS + headless Chrome
 生成，采用纸张色、深青强调色和衬线标题的编辑设计，避免模板化的科技渐变风。
 
