@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parents[2]
 
 DEFAULT = [
-    ("real_calibration.png", "5 点校准"),
+    ("real_calibration.png", "实时关键点"),
     ("real_mouse.png", "单手鼠标"),
     ("real_twohand.png", "双手鼠标"),
     ("real_hockey.png", "空气曲棍球"),

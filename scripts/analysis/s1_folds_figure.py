@@ -39,6 +39,8 @@ def main():
     import matplotlib.pyplot as plt
 
     apply()
+    plt.rcParams["font.family"] = "sans-serif"
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
     meta = json.loads(args.meta.read_text(encoding="utf-8"))
     names = [meta["classes"][str(i)] for i in range(len(meta["classes"]))]
     n = len(names)
@@ -72,19 +74,19 @@ def main():
     ax0 = fig.add_subplot(gs[0, 0])
     ax1 = fig.add_subplot(gs[0, 1])
 
-    labels = ["accuracy", "macro-F1", "weighted-F1"]
+    labels = ["准确率", "宏平均 F1", "加权 F1"]
     y = np.arange(len(rows))
     h = 0.34
     ax0.barh(y + h / 2, b_mean, h, xerr=b_std, color=PALETTE["orange"],
-             label="IPN-only", error_kw={"elinewidth": 0.8, "capsize": 2})
+             label="仅 IPN", error_kw={"elinewidth": 0.8, "capsize": 2})
     ax0.barh(y - h / 2, f_mean, h, xerr=f_std, color=PALETTE["blue"],
-             label="S1 fine-tuned", error_kw={"elinewidth": 0.8, "capsize": 2})
+             label="自采微调", error_kw={"elinewidth": 0.8, "capsize": 2})
     ax0.set_yticks(y)
     ax0.set_yticklabels(labels)
     ax0.invert_yaxis()
     ax0.set_xlim(0, 1.0)
-    ax0.set_xlabel("score")
-    ax0.set_title("S1 5-fold (mean $\\pm$ std)")
+    ax0.set_xlabel("分数")
+    ax0.set_title("自采手势集 5 折（均值 $\\pm$ 标准差）")
     ax0.grid(axis="x", color="#DDDDDD")
     ax0.grid(axis="y", visible=False)
     ax0.legend(loc="lower right", frameon=False)
@@ -97,15 +99,15 @@ def main():
     bm, bs = base_f1.mean(axis=0), base_f1.std(axis=0)
     fm, fs = ft_f1.mean(axis=0), ft_f1.std(axis=0)
     ax1.barh(y + h / 2, bm, h, xerr=bs, color=PALETTE["orange"],
-             label="IPN-only", error_kw={"elinewidth": 0.8, "capsize": 2})
+             label="仅 IPN", error_kw={"elinewidth": 0.8, "capsize": 2})
     ax1.barh(y - h / 2, fm, h, xerr=fs, color=PALETTE["blue"],
-             label="S1 fine-tuned", error_kw={"elinewidth": 0.8, "capsize": 2})
+             label="自采微调", error_kw={"elinewidth": 0.8, "capsize": 2})
     ax1.set_yticks(y)
     ax1.set_yticklabels(names)
     ax1.invert_yaxis()
     ax1.set_xlim(0, 1.0)
     ax1.set_xlabel("F1")
-    ax1.set_title("Per-class F1 on S1 held-out (5 folds)")
+    ax1.set_title("自采留出集的逐类 F1（5 折）")
     ax1.grid(axis="x", color="#DDDDDD")
     ax1.grid(axis="y", visible=False)
     for yi, v, e in zip(y - h / 2, fm, fs):

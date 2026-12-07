@@ -58,6 +58,8 @@ def main():
     from scipy.ndimage import uniform_filter1d
 
     apply()
+    plt.rcParams["font.family"] = "sans-serif"
+    plt.rcParams["font.sans-serif"] = ["Microsoft YaHei", "SimHei", "DejaVu Sans"]
     args.out.mkdir(parents=True, exist_ok=True)
     meta = json.loads(args.meta.read_text(encoding="utf-8"))
     names = [meta["classes"][str(i)] for i in range(len(meta["classes"]))]
@@ -86,7 +88,7 @@ def main():
     ax.set_xlabel("F1")
     ax.grid(axis="x", color="#DDDDDD")
     ax.grid(axis="y", visible=False)
-    ax.set_title("V2 GRU per-class F1 (val, GT landmarks)")
+    ax.set_title("GRU 逐类 F1（验证集，人工校正关键点）")
     for y, v in zip(ypos, vals):
         ax.text(v + 0.015, y, f"{v:.2f}", va="center", fontsize=7)
     save(fig, args.out / "v2_class_f1")
@@ -101,9 +103,9 @@ def main():
     ax.set_yticks(range(len(names)))
     ax.set_xticklabels(names, rotation=60, ha="right", fontsize=7)
     ax.set_yticklabels(names, fontsize=7)
-    ax.set_xlabel("predicted")
-    ax.set_ylabel("true")
-    ax.set_title("V2 confusion (row-normalized, val)")
+    ax.set_xlabel("预测")
+    ax.set_ylabel("真实")
+    ax.set_title("GRU 行归一化混淆矩阵（验证集）")
     ax.grid(False)
     for i in range(len(names)):
         for j in range(len(names)):
@@ -136,9 +138,9 @@ def main():
             axs[0].plot(ep, train_ce, ":", color=PALETTE["sky"],
                         label="train CE (unweighted)")
         axs[0].axvline(ep[best], color=PALETTE["red"], lw=0.9, ls=":")
-        axs[0].set_xlabel("epoch")
-        axs[0].set_ylabel("loss")
-        axs[0].set_title("GRU loss")
+        axs[0].set_xlabel("轮次")
+        axs[0].set_ylabel("损失")
+        axs[0].set_title("GRU 损失")
         axs[0].legend(loc="best")
         axs[0].set_ylim(0.8, max(2.45, float(val_w.max()) + 0.1))
 
@@ -150,9 +152,9 @@ def main():
                         (ep[best], val_f1[best]),
                         xytext=(-55, 12), textcoords="offset points",
                         fontsize=7, color=PALETTE["red"])
-        axs[1].set_xlabel("epoch")
-        axs[1].set_ylabel("macro-F1")
-        axs[1].set_title("GRU macro-F1")
+        axs[1].set_xlabel("轮次")
+        axs[1].set_ylabel("宏平均 F1")
+        axs[1].set_title("GRU 宏平均 F1")
         axs[1].legend(loc="lower right")
         axs[1].set_ylim(0.4, 1.0)
         fig.tight_layout()
@@ -176,8 +178,8 @@ def main():
         ax.set_yticks(x)
         ax.set_yticklabels(labels)
         ax.set_xlim(0, 0.75)
-        ax.set_xlabel("macro-F1")
-        ax.set_title("Sequence models (val)")
+        ax.set_xlabel("宏平均 F1")
+        ax.set_title("序列模型（验证集）")
         ax.legend(ncol=1, loc="upper left", bbox_to_anchor=(1.01, 1.0),
                   frameon=False, borderaxespad=0)
         ax.grid(axis="x", color="#DDDDDD")
@@ -196,8 +198,8 @@ def main():
     ax.set_yticklabels(names)
     ax.invert_yaxis()
     ax.set_xscale("log")
-    ax.set_xlabel("windows (log)")
-    ax.set_title("Val window distribution")
+    ax.set_xlabel("窗口数（对数）")
+    ax.set_title("验证集窗口分布")
     ax.grid(axis="x", color="#DDDDDD")
     ax.grid(axis="y", visible=False)
     save(fig, args.out / "v2_class_distribution")
@@ -236,9 +238,8 @@ def main():
                   cmap=CLASS_CMAP, vmin=-0.5, vmax=14.5,
                   extent=[t[0], t[-1], 1.5, -0.5])
     axs[0].set_yticks([0, 1])
-    axs[0].set_yticklabels(["GT", "pred"])
-    axs[0].set_title(f"V2 continuous timeline: val video #"
-                     f"{best_video} ({val_videos[best_video]})")
+    axs[0].set_yticklabels(["真实", "预测"])
+    axs[0].set_title("连续手势时间线（验证视频）")
     axs[0].grid(False)
     cbar = fig.colorbar(plt.cm.ScalarMappable(
         norm=Normalize(-0.5, 14.5), cmap=CLASS_CMAP), ax=axs[0],
@@ -249,9 +250,9 @@ def main():
     axs[1].plot(t, conf, color=PALETTE["blue"], lw=1.1)
     axs[1].fill_between(t, 0, conf, color=PALETTE["blue"], alpha=0.12)
     axs[1].set_ylim(0, 1)
-    axs[1].set_ylabel("max prob")
-    axs[1].set_xlabel("time (s)")
-    axs[1].set_title("Prediction confidence (9-window smooth)", fontsize=8)
+    axs[1].set_ylabel("最大概率")
+    axs[1].set_xlabel("时间（秒）")
+    axs[1].set_title("9 窗平滑后的最大类别概率", fontsize=8)
     fig.tight_layout()
     save(fig, args.out / "v2_timeline")
     result["timeline"] = {"video_idx": int(best_video),
