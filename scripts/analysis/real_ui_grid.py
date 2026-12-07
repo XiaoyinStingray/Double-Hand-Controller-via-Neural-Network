@@ -1,11 +1,11 @@
-"""Compose six real screenshots into a labelled 2x3 report figure."""
+"""Compose six real screenshots into a clean 3x2 report figure."""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -32,35 +32,43 @@ def main():
                    default=ROOT / "docs" / "report" / "figures")
     p.add_argument("--out", type=Path,
                    default=ROOT / "docs" / "report" / "figures" / "ui_grid_real.png")
-    p.add_argument("--tile", type=int, default=560)
+    p.add_argument("--tile-w", type=int, default=600)
+    p.add_argument("--tile-h", type=int, default=338)
     args = p.parse_args()
 
-    tile = args.tile
-    font = find_font(max(18, tile // 22))
+    tile_w, tile_h = args.tile_w, args.tile_h
+    label_h, gap = 34, 10
+    font = find_font(23)
     tiles = []
+
     for name, label in DEFAULT:
         path = args.dir / name
         if not path.exists():
             raise SystemExit(f"missing {path}")
         img = Image.open(path).convert("RGB")
-        w, h = img.size
-        scale = tile / max(w, h)
-        img = img.resize((max(1, int(w * scale)), max(1, int(h * scale))),
-                         Image.LANCZOS)
-        canvas = Image.new("RGB", (tile, tile), "white")
-        canvas.paste(img, ((tile - img.width) // 2,
-                           (tile - img.height) // 2 + 26))
+        # keep the top part for game HUDs, center for browser frames
+        centering = (0.5, 0.38) if "hockey" in name or "3d" in name or "fruit" in name else (0.5, 0.5)
+        img = ImageOps.fit(img, (tile_w, tile_h), method=Image.LANCZOS,
+                           centering=centering)
+        canvas = Image.new("RGB", (tile_w, tile_h + label_h), "white")
+        canvas.paste(img, (0, 0))
         draw = ImageDraw.Draw(canvas)
-        draw.rectangle([0, 0, tile, 34], fill=(255, 255, 255))
-        draw.text((10, 4), label, font=font, fill=(20, 20, 20))
+        draw.text((12, tile_h + 5), label, font=font, fill=(30, 30, 30))
+        draw.rectangle([0, 0, tile_w - 1, tile_h + label_h - 1],
+                       outline=(205, 205, 205), width=2)
         tiles.append(canvas)
 
-    out = Image.new("RGB", (tile * 3, tile * 2), "white")
-    for i, img in enumerate(tiles):
-        out.paste(img, ((i % 3) * tile, (i // 3) * tile))
+    W = 3 * tile_w + 4 * gap
+    H = 2 * (tile_h + label_h) + 3 * gap
+    sheet = Image.new("RGB", (W, H), (250, 250, 250))
+    for i, tile in enumerate(tiles):
+        x = gap + (i % 3) * (tile_w + gap)
+        y = gap + (i // 3) * (tile_h + label_h + gap)
+        sheet.paste(tile, (x, y))
+
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    out.save(args.out)
-    print(f"saved {args.out}")
+    sheet.save(args.out)
+    print(f"saved {args.out} ({W}x{H})")
     return 0
 
 
