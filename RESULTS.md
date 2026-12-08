@@ -1,7 +1,7 @@
 # 实验结果
 
 最后更新：2026-12-03。val 用于模型选择；IPN HandS 官方 test 在模型冻结后评估一次，
-未参与调参。S2/S3 跨会话自采尚未采集，相关结论仍作为局限。
+未参与调参。跨会话自采数据尚未采集，相关结论仍作为局限。
 
 ## 硬件
 
@@ -20,7 +20,7 @@
 | 检测/姿态抽帧 | 10 fps（stride 3 on 30 fps），26,600 train / 1,500 val / 5,200 test |
 | 序号分类窗口 | T=16，stride 2，399,287 train / 30,269 val / 105,962 test |
 
-## V1：YOLO11n-pose
+## 手部检测与姿态：YOLO11n-pose
 
 训练：100 epochs，imgsz 640，batch 16，AMP，2080Ti，约 6.4 小时。
 
@@ -80,7 +80,7 @@ test 指标高于 val，说明 val 的 15 个视频划分偏保守；两者都�
 ONNX 导出与 CPU 延迟脚本：`python scripts/export_pose_onnx.py`。本机未装 ORT-GPU/TensorRT，正式实时演示仍用 PyTorch CUDA；检测器 ONNX 也可直接用
 `python scripts/v1v2_live.py --model runs/export/hand_pose.onnx ...` 跑完整管线（CPU p50 22.1 / p95 24.3 ms）。
 
-## V2：手势分类
+## 手势分类
 
 输入：每帧 85 维（21×2 位置 + 21×2 速度 + presence），腕原点/掌长归一化，左手镜像。
 
@@ -134,23 +134,23 @@ test 上 conf 0.4 的 micro-F1 反而略高于 0.3，说明 test 的片段边界
 | Transformer | 1.20 MB | 2.4e-6 | 0.428 ms | 0.452 ms |
 | GRU | 2.04 MB | 1.7e-6 | 0.383 ms | 0.618 ms |
 
-### S1 自采域适应（同一会话，5 折按重复次数交叉验证）
+### 自采手势集域适应（同一会话，5 折按重复次数交叉验证）
 
-S1：15 类 × 15 次 = 225 段，640×480/30 fps。5 折每折留出 3 个 repetition
+自采手势集：15 类 × 15 次 = 225 段，640×480/30 fps。5 折每折留出 3 个 repetition
 （45 段、约 1,024 窗），其余 12 个（180 段、约 4,095 窗）训练；5 折均从同一
 IPN 预训练 GRU 初始化（repeat 10、15 epoch、lr 3e-4）。
 
-| 模型 | S1 acc | S1 macro-F1 | IPN val macro-F1 |
+| 模型 | 自采准确率 | 自采宏平均 F1 | IPN 验证集宏平均 F1 |
 | --- | ---: | ---: | ---: |
-| IPN-only | 0.135±0.033 | 0.086±0.023 | **0.642** |
-| S1 fine-tuned | **0.442±0.018** | **0.443±0.026** | 0.619±0.001 |
+| 仅用 IPN | 0.135±0.033 | 0.086±0.023 | **0.642** |
+| 自采微调 | **0.442±0.018** | **0.443±0.026** | 0.619±0.001 |
 
-单次 reps 14–15 划分的结果为 IPN-only 0.157/0.111、微调 0.470/0.462，
-与 5 折中 fold 4（reps 13–15，macro-F1 0.450）一致。更强 S1 权重（repeat 20）
+单次重复划分的结果为仅用 IPN 0.157/0.111、微调 0.470/0.462，
+与 5 折中 fold 4（reps 13–15，macro-F1 0.450）一致。更强自采权重（repeat 20）
 可把 IPN val 拉回 0.628，但单次 held-out 降到 0.446。
 
-注意：S1 的 held-out 与训练集来自**同一会话**，只能作为本人摄像头域适应的
-in-domain upper bound，不等价于跨会话泛化。S2/S3 未采集，跨会话仍是本项目的
+注意：自采手势集的留出集与训练集来自**同一会话**，只能作为本人摄像头域适应的
+in-domain upper bound，不等价于跨会话泛化。跨会话自采数据未采集，仍是本项目的
 主要局限；IPN 官方 test 提供了跨受试者证据，但不能替代跨会话自采测试。
 
 ## 复现
@@ -165,7 +165,7 @@ python scripts/eval_continuous.py --preds runs/eval/gru_gt_val/preds.npz \
     --data data/gesture --split val --min-len 20 --smooth 9 --conf 0.3
 python scripts/export_gesture_onnx.py --checkpoint runs/gesture_gru/best.pt
 
-# S1 自采域适应（reps 1-13 训练 / 14-15 held-out）
+# 自采手势集域适应（前 13 次训练 / 最后 2 次留出）
 python scripts/build_self_dataset.py --session S1_train --split-name train \
     --out data/self/gesture_s1_train
 python scripts/build_self_dataset.py --session S1_val --split-name val \
@@ -178,7 +178,7 @@ python scripts/eval_gesture.py --checkpoint runs/gesture_gru_s1_holdout/best.pt 
     --data data/self/gesture_s1_val --split val \
     --out runs/eval/gru_s1_val_ft
 
-# S1 5 折按重复次数交叉验证（报告主表）
+# 自采手势集 5 折按重复次数交叉验证（报告主表）
 powershell -ExecutionPolicy Bypass -File scripts\train_s1_folds.ps1
 
 # 检测/姿态
@@ -214,6 +214,6 @@ python scripts/analysis/ui_figures.py
 - 类别不平衡明显，训练使用类别加权 CE；评估用 macro-F1 和每类指标，不只报 accuracy。
 - 4 个 IPN 视频的 AVI 流有损坏，10 fps 抽帧尾部少 3–4 帧，已单独标记，不影响关键点序列。
 - IPN HandS 的 MediaPipe Hands 文件在 Google Drive 已 404，改用 MP Holistic 的 hand_landmarks 作为噪声基线。
-- 实时系统：V0 规则鼠标约 30 FPS；V1+V2 摄像头约 27–30 FPS，处理阶段 p50 10.8 ms（无手）/18.7 ms（曲棍球）。规则鼠标、hybrid、校准和三个演示已实现，交互说明见 README。
-- S1 自采数据已采集并用于同会话域适应；S2/S3 跨会话未采集，端到端统计和游戏得分尚未纳入本表。
-- IPN test 已在模型冻结后评估一次，未用于调参；test 的 V1/V2/连续指标见上文。
+- 实时系统：规则鼠标约 30 FPS；实时管线约 27–30 FPS，处理阶段 p50 10.8 ms（无手）/18.7 ms（曲棍球）。规则鼠标、hybrid、校准和三个演示已实现，交互说明见 README。
+- 自采手势集已采集并用于同会话域适应；跨会话数据未采集，端到端统计和游戏得分尚未纳入本表。
+- IPN test 已在模型冻结后评估一次，未用于调参；test 的检测、分类和连续指标见上文。

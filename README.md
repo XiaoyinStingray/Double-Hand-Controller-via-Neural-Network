@@ -19,7 +19,7 @@
 - **单手/双手统一管线**：同一套检测、跟踪、特征和分类管线驱动 OS 鼠标、双手鼠标和三个游戏；
   固定“定位手/点击手”，丢手只暂停、不自动退出，降低误操作。
 - **完整量化评测**：val 用于模型选择，IPN 官方 test 在模型冻结后只评估一次；
-  另有 GT→MediaPipe 掉点、受控退化、S1 5 折域适应、ONNX 延迟和实时 FPS。
+  另有 GT→MediaPipe 掉点、受控退化、自采手势集 5 折域适应、ONNX 延迟和实时 FPS。
 - **端侧可部署**：检测器和 GRU 均导出 ONNX，给出 PyTorch CUDA 与 ONNX CPU 的 p50/p95
   延迟，提供无 GPU 环境的回退路径。
 
@@ -27,16 +27,16 @@
 
 | 任务 | 数据 | 指标 |
 | --- | --- | --- |
-| V1 手部检测 | IPN HandS val，1,500 图 / 1,318 只手 | bbox mAP50 **0.979**，mAP50-95 0.822 |
-| V1 姿态 | 同上 | pose mAP50 **0.824**，PCK@0.2 **0.979** |
-| V1 检测/姿态 | IPN HandS test，5,200 图 / 4,719 只手 | bbox mAP50 **0.992**，pose mAP50 **0.877**，PCK@0.2 **0.984** |
-| V2 手势分类（GRU） | val，30,269 窗 | macro-F1 **0.642**（GT）/ **0.591**（MediaPipe） |
-| V2 手势分类（GRU） | test，105,962 窗 | macro-F1 **0.601**（GT）/ **0.579**（MediaPipe） |
-| V2 连续评估（GRU） | val，smooth 9 / min_len 20 | micro-F1 **0.726**，误触发 2.46 次/分钟 |
-| V2 连续评估（GRU） | test，smooth 9 / min_len 20 | micro-F1 **0.656**（conf 0.3）/ **0.663**（conf 0.4） |
-| S1 域适应（5 折） | 本人摄像头 225 段 | S1 macro-F1 **0.086→0.443**；IPN val 0.642→0.619 |
+| 手部检测 | IPN HandS val，1,500 图 / 1,318 只手 | bbox mAP50 **0.979**，mAP50-95 0.822 |
+| 姿态 | 同上 | pose mAP50 **0.824**，PCK@0.2 **0.979** |
+| 检测/姿态 | IPN HandS test，5,200 图 / 4,719 只手 | bbox mAP50 **0.992**，pose mAP50 **0.877**，PCK@0.2 **0.984** |
+| 手势分类（GRU） | val，30,269 窗 | macro-F1 **0.642**（GT）/ **0.591**（MediaPipe） |
+| 手势分类（GRU） | test，105,962 窗 | macro-F1 **0.601**（GT）/ **0.579**（MediaPipe） |
+| 连续手势识别（GRU） | val，smooth 9 / min_len 20 | micro-F1 **0.726**，误触发 2.46 次/分钟 |
+| 连续手势识别（GRU） | test，smooth 9 / min_len 20 | micro-F1 **0.656**（conf 0.3）/ **0.663**（conf 0.4） |
+| 自采手势集域适应（5 折） | 本人摄像头 225 段 | 自采 macro-F1 **0.086→0.443**；IPN val 0.642→0.619 |
 | 实时系统 | RTX 4060 Laptop | 单手约 30 FPS，双手演示 24–27 FPS |
-| 端侧 | ONNX CPU | V1 21.0 ms，GRU 0.38 ms |
+| 端侧 | ONNX CPU | 检测器 21.0 ms，GRU 0.38 ms |
 
 更完整的模型对比、逐类指标、GT→MediaPipe 掉点、鲁棒性和复现命令见
 [`RESULTS.md`](RESULTS.md)。
@@ -168,7 +168,7 @@ python scripts\build_final_demo.py
 
 ## 训练与评估
 
-### V2 手势分类
+### 手势分类
 
 ```bash
 python scripts/train_gesture.py --model gru --epochs 40
@@ -180,7 +180,7 @@ python scripts/eval_continuous.py --preds runs/eval/gru_gt_val/preds.npz \
 
 对照模型包括 MLP-frame、TCN、Transformer 和 GRU；GRU 在 val/test 上 macro-F1 均最高。
 
-### V1 检测与姿态
+### 检测与姿态
 
 ```bash
 python scripts/build_pose_dataset.py --out data/pose
@@ -188,7 +188,7 @@ python scripts/train_pose.py --data data/pose/pose.yaml --epochs 100 --batch 16
 python scripts/export_pose_onnx.py
 ```
 
-V1 训练使用 2080Ti、100 epoch、640 输入、batch 16、AMP；本地 `model.val` 可复现集群结果。
+检测器训练使用 2080Ti、100 epoch、640 输入、batch 16、AMP；本地 `model.val` 可复现集群结果。
 
 ### 官方 test（一次性）
 
@@ -198,28 +198,20 @@ V1 训练使用 2080Ti、100 epoch、640 输入、batch 16、AMP；本地 `model
 powershell -ExecutionPolicy Bypass -File scripts\eval_test_all.ps1
 ```
 
-该脚本覆盖 V1 bbox/pose/PCK、V2 四个模型、GT/MediaPipe 和连续评估。
+该脚本覆盖检测与姿态指标、四个手势分类模型、GT/MediaPipe 和连续评估。
 
-### S1 自采域适应
+### 自采手势集域适应
 
-S1 采用 5 折按重复次数交叉验证，避免单次划分方差：
+自采手势集采用五折按重复次数交叉验证，避免单次划分方差：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\train_s1_folds.ps1
 ```
 
-结果：IPN-only 在 S1 held-out 上 macro-F1 `0.086±0.023`，S1 微调后
-`0.443±0.026`；IPN val 从 0.642 降到 `0.619±0.001`。
+结果：仅用 IPN 时，自采留出集上的宏平均 F1 为 `0.086±0.023`；自采微调后
+为 `0.443±0.026`。IPN 验证集宏平均 F1 从 0.642 降到 `0.619±0.001`。
 
-### S2 跨会话验证
-
-```bash
-python scripts/build_self_dataset.py --session S2 --split-name val \
-    --out data/self/gesture_s2
-python scripts/eval_cross_session.py --data data/self/gesture_s2 --tag s2
-```
-
-会同时评估 IPN-only、S1 full 和 5 折 S1 模型，输出跨会话表和图。
+跨会话自采数据尚未采集，作为后续工作。
 
 ---
 
@@ -242,13 +234,13 @@ scripts/      数据、训练、评估、校准、实时管线、演示录制
 
 ## 已知局限
 
-- V1/V2 在 IPN 第三人称视频上训练，本人摄像头存在距离、光照、背景和手型差异；
-  S1 同会话域适应有效，跨会话泛化仍需 S2/S3 数据。
+- 检测与分类模型在 IPN 第三人称视频上训练，本人摄像头存在距离、光照、背景和手型差异；
+  自采手势集的同会话域适应有效，跨会话数据尚未采集。
 - IPN 的 15 类手势不含“捏合/开掌/握拳”，鼠标点击/滚轮由几何规则完成，属于 hybrid 方案。
 - 手心/手背朝向相反时关键点语义可能镜像；跟踪能压位置抖动，压不了语义。
 - 动态手势（C1F/C2F、挥动）F1 明显低于静态类，27 FPS 下的时序分辨率和关键点噪声是主因。
 - TensorRT/ORT-GPU 未纳入本轮实验，ONNX CPU 作为无 GPU 回退。
-- IPN test 在模型冻结后只评估一次；S1 结果仍是同一会话 held-out，不能当作跨会话测试。
+- IPN test 在模型冻结后只评估一次；自采手势集结果仍是同一会话留出，不能当作跨会话测试。
 
 ---
 
